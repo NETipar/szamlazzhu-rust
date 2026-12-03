@@ -138,7 +138,7 @@ assert_eq!(PaymentMethod::Custom("Revolut".to_owned()).as_str(), "Revolut");
 
 ## Az eladó
 
-Az eladó adatait a fiókod tartalmazza. A `Seller` egy bizonylatra felülír közülük néhányat: a bankot és a bankszámlaszámot, az aláírót, valamint az értesítő e-mail válaszcímét, tárgyát és szövegét.
+Az eladó adatait a fiókod tartalmazza, ezért a bizonylathoz nem kell `Seller`. A `Seller` egy bizonylatra felülír közülük néhányat: a bankot és a bankszámlaszámot, az aláírót, valamint az értesítő e-mail válaszcímét, tárgyát és szövegét.
 
 ```rust
 use netipar_szamlazzhu::{Invoice, Seller};

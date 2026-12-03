@@ -342,8 +342,10 @@ impl Invoice {
     pub(crate) fn write_xml(&self, xml: &mut XmlWriter) {
         xml.element("fejlec", |xml| self.write_header(xml));
 
-        if let Some(seller) = &self.seller {
-            seller.write_xml(xml);
+        // The agent XSD requires the `elado` element, even when the seller overrides nothing.
+        match &self.seller {
+            Some(seller) => seller.write_xml(xml),
+            None => xml.element("elado", |_| {}),
         }
 
         if let Some(buyer) = &self.buyer {

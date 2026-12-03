@@ -54,3 +54,16 @@ async fn a_refused_deletion_fails_with_the_agent_error(app: Application) {
 
     common::assert_refused(result);
 }
+
+#[laravel::test(app = common::create)]
+async fn a_deletion_refused_in_the_body_fails_with_the_agent_error(app: Application) {
+    let _http = common::fake_agent(common::refused_in_body());
+
+    let result = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .delete_proforma(&ProformaLookup::number("D-TESZT-1"))
+        .await;
+
+    common::assert_refused_in_body(result);
+}

@@ -118,6 +118,39 @@ pub fn refused() -> FakeResponse {
         .body("xmlagentresponse=ERROR")
 }
 
+/// The answer of a request the Számla Agent refuses in the body alone, as it does with a query:
+/// an `xmlszamlavalasz` document, and no error header.
+pub fn refused_in_body() -> FakeResponse {
+    client::response()
+        .header("content-type", "application/xml")
+        .body(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamlavalasz xmlns="http://www.szamlazz.hu/xmlszamlavalasz">
+  <sikeres>false</sikeres>
+  <hibakod>7</hibakod>
+  <hibauzenet><![CDATA[Hiányzó adat: számla xml (ismeretlen számlaszám).]]></hibauzenet>
+</xmlszamlavalasz>"#,
+        )
+}
+
+/// Asserts that a request failed with the error of [`refused_in_body`].
+#[track_caller]
+pub fn assert_refused_in_body<T: std::fmt::Debug>(result: Result<T, netipar_szamlazzhu::Error>) {
+    let error = result.expect_err("the request is refused");
+
+    assert!(
+        matches!(
+            &error,
+            netipar_szamlazzhu::Error::Agent { code: Some(7), .. }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "Agent hiba: [7], Hiányzó adat: számla xml (ismeretlen számlaszám)."
+    );
+}
+
 /// Asserts that a request failed with the error of [`refused`].
 #[track_caller]
 pub fn assert_refused<T: std::fmt::Debug>(result: Result<T, netipar_szamlazzhu::Error>) {

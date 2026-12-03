@@ -94,6 +94,24 @@ let answer = client::response()
 # let _ = answer;
 ```
 
+A sikertelen lekérdezésre másfajta dokumentum a válasz, amely maga mondja meg a hibát, hibafejlécek nélkül. A kliens `Error::Agent` hibával áll meg, amelynek a kódja itt `7`:
+
+```rust
+use laravel::http::client;
+
+let refused = client::response()
+    .header("content-type", "application/xml")
+    .body(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamlavalasz xmlns="http://www.szamlazz.hu/xmlszamlavalasz">
+  <sikeres>false</sikeres>
+  <hibakod>7</hibakod>
+  <hibauzenet>Hiányzó adat: számla xml (ismeretlen számlaszám).</hibauzenet>
+</xmlszamlavalasz>"#,
+    );
+# let _ = refused;
+```
+
 ### Nyugta
 
 A nyugtakérésre olyan XML-dokumentum a válasz, amely megmondja, sikerült-e:
