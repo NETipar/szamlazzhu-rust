@@ -66,6 +66,11 @@ jobs:
       - name: Package contents
         run: cargo package --locked --list
 
+      # Builds the crate from the packaged files alone, as crates.io users get it.
+      - name: Package build
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo package --locked
+
   msrv:
     runs-on: ubuntu-latest
 
