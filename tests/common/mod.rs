@@ -86,8 +86,7 @@ pub fn request_xml(request: &Request, field: &str) -> String {
     String::from_utf8(file.contents().to_vec()).expect("the request document is UTF-8")
 }
 
-/// The XML the PHP package sends in the scenario of the given name. The fixtures come from
-/// `tests/fixtures/generate.php`.
+/// The XML the PHP package sends for the document of the given name.
 #[track_caller]
 pub fn fixture(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))

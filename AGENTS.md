@@ -15,8 +15,9 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 
 - The PHP package is the reference for behavior and for the wire format. It ports the official szamlazz.hu PHP SDK; this port follows the PHP package at SDK version 2.12.7.
 - The szamlazz.hu XSDs mandate the XML element order: write a request's elements in the order the PHP package's `toXmlArray()` methods and the settings builders in its `Client` emit them.
-- Every request is checked against the XML the PHP package sends. When porting a request, add its scenarios to `tests/fixtures/generate.php`, regenerate the fixtures with `php tests/fixtures/generate.php /path/to/netipar/szamlazzhu`, and send the same documents through the client in tests of the same names. The comparison ignores indentation and the PHP package's CDATA sections, nothing else.
-- The fixtures are validated against the XSDs szamlazz.hu publishes by `tests/fixtures/validate.sh`, which CI runs. Make a scenario a complete document where it can be, so it validates. Where the SDK and the published XSD disagree, follow the PHP package, and name the fixture in the script's `skipped` list with the reason.
+- Every request is checked against the XML the PHP package sends. A fixture under `tests/fixtures/requests/` is the request the PHP package builds for one document, and the test of the same name sends the same document through the client. The comparison ignores indentation and the PHP package's CDATA sections, nothing else.
+- This repository holds no PHP. The fixtures are made in a checkout of the PHP package, from its own output, and only the XML comes here. Never write or edit a fixture by hand.
+- The fixtures are validated against the XSDs szamlazz.hu publishes by `tests/fixtures/validate.sh`, which CI runs. Make a fixture a complete document where it can be, so it validates. Where the SDK and the published XSD disagree, follow the PHP package, and name the fixture in the script's `skipped` list with the reason.
 - Public API names are English (`payment_method()`), the emitted XML elements keep the Hungarian schema names (`fizmod`). Error messages mirror the SDK's Hungarian messages.
 - Documents and their parts are builders: private fields, a `new()`, and consuming setters named after the field. An invoice's header fields live on `Invoice` itself, and `InvoiceKind` replaces the PHP package's invoice subclasses.
 - Keep the `SZAMLAZZHU_*` environment variable names of the PHP package, so an existing `.env` keeps working.
@@ -46,7 +47,7 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - `src/enums.rs`: the fixed value lists (`Currency`, `Language`, `PaymentMethod`, `VatRate`, `InvoiceTemplate`); `Display` gives the text szamlazz.hu receives.
 - `src/request.rs`: the request documents, starting with `xmlszamla`.
 - `src/xml.rs`: the XML writer. `src/error.rs`: `Error`, with the SDK's Hungarian messages.
-- `tests/fixtures/`: `generate.php` and the request XML it takes from the PHP package; `validate.sh` checks them against the published XSDs.
+- `tests/fixtures/requests/`: the request XML of the PHP package, one file per document; `tests/fixtures/validate.sh` checks them against the published XSDs.
 - `tests/common/mod.rs`: the host application, the fake answers of szamlazz.hu, and the fixture comparison.
 - `tests/invoice_request.rs`, `tests/invoice_response.rs`, `tests/session.rs`: the client through `client::fake()`: what it sends, what it makes of the answer, and how it keeps the session.
 - `tests/provider.rs`: a host application built with `for_testing`, exercising the provider through a routed request.

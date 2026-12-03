@@ -1,5 +1,5 @@
 //! The request that creates an invoice. Every document is compared with the XML the PHP package
-//! sends for it: `tests/fixtures/generate.php` has a scenario of the same name for each test.
+//! sends for it: the fixture of the test's name holds the PHP package's request.
 
 mod common;
 
@@ -41,7 +41,7 @@ fn simple_item() -> InvoiceItem {
         .gross_amount(12700)
 }
 
-/// Fills in every part the agent XSD requires, as `complete()` does in the fixture generator.
+/// Fills in every part the agent XSD requires, as the fixtures of the complete documents do.
 fn complete(invoice: Invoice) -> Invoice {
     invoice
         .issue_date(date(2026, 2, 9))
