@@ -3,7 +3,7 @@
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
 > [!WARNING]
-> The port is under development, and the crate is not on crates.io yet. This version creates and reverses invoices, records payments, deletes proforma invoices and queries invoices; receipts and the taxpayer query are not ported yet.
+> The port is under development, and the crate is not on crates.io yet. This version sends every request of the PHP package. It does not yet store the PDFs and the XML, attach files to an invoice, send custom headers, or use a custom certificate.
 
 ## Installation
 
@@ -202,6 +202,77 @@ pub async fn show(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<(String, Ve
     ))
 }
 ```
+
+### Receipts
+
+A receipt is built like an invoice, from its own items and payments. The client creates it, reverses it, has szamlazz.hu email it, and asks for its data:
+
+```rust
+use laravel::container::Inject;
+use netipar_szamlazzhu::{
+    Currency, PaymentMethod, Receipt, ReceiptCreditNote, ReceiptEmail, ReceiptItem,
+    ReceiptLookup, ReverseReceipt, Szamlazzhu, VatRate,
+};
+
+pub async fn sell(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
+    let receipt = Receipt::new()
+        .prefix("NYGTA")
+        .payment_method(PaymentMethod::Cash)
+        .currency(Currency::Huf)
+        .item(
+            ReceiptItem::new()
+                .name("Product name")
+                .quantity(1)
+                .quantity_unit("db")
+                .net_unit_price(10000)
+                .vat(VatRate::percent(27))
+                .net_price(10000)
+                .vat_amount(2700)
+                .gross_amount(12700),
+        )
+        .credit_note(ReceiptCreditNote::new(12700));
+
+    let created = szamlazzhu.generate_receipt(&receipt).await?;
+    let number = created.receipt_number().unwrap_or_default().to_owned();
+
+    szamlazzhu
+        .send_receipt(&ReceiptEmail::new(&number).to("customer@example.com"))
+        .await?;
+
+    let stored = szamlazzhu
+        .receipt_data(&ReceiptLookup::number(&number))
+        .await?;
+
+    if stored.is_reversed() {
+        return Ok(number);
+    }
+
+    szamlazzhu
+        .generate_reverse_receipt(&ReverseReceipt::new(&number))
+        .await?;
+
+    Ok(number)
+}
+```
+
+Every receipt request returns a `ReceiptResponse`: the receipt's number, identifier, type, date, and its PDF when `SZAMLAZZHU_DOWNLOAD_PDF` is on. Its `xml()` is the whole answer, which also holds the items, the totals and the payments.
+
+### Querying a taxpayer
+
+`taxpayer` asks the tax authority's registry, through szamlazz.hu, about a tax number. Its first eight characters identify the taxpayer:
+
+```rust
+use laravel::container::Inject;
+use netipar_szamlazzhu::Szamlazzhu;
+
+pub async fn check(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<bool> {
+    let taxpayer = szamlazzhu.taxpayer("12345678-1-42").await?;
+
+    Ok(taxpayer.is_valid())
+}
+```
+
+The `TaxpayerResponse` tells whether the taxpayer is valid; its `xml()` is the tax authority's answer, with the taxpayer's name and address.
 
 ### Faking szamlazz.hu in your tests
 

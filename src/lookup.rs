@@ -66,3 +66,26 @@ impl ProformaLookup {
         Self::OrderNumber(order_number.into())
     }
 }
+
+/// What identifies a receipt in a query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReceiptLookup {
+    /// The number of the receipt.
+    Number(String),
+    /// The number of the order the receipt was issued for.
+    OrderNumber(String),
+}
+
+impl ReceiptLookup {
+    /// The receipt with the given number.
+    #[must_use]
+    pub fn number(number: impl Into<String>) -> Self {
+        Self::Number(number.into())
+    }
+
+    /// The receipt of the order with the given number.
+    #[must_use]
+    pub fn order_number(order_number: impl Into<String>) -> Self {
+        Self::OrderNumber(order_number.into())
+    }
+}
