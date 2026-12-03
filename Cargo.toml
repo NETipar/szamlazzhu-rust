@@ -11,8 +11,6 @@ documentation = "https://docs.rs/netipar-szamlazzhu"
 readme = "README.md"
 keywords = ["laravel", "netipar", "szamlazzhu", "invoice", "hungary"]
 categories = ["api-bindings", "web-programming"]
-# Registry publication stays disabled until the first release is authorized.
-publish = false
 include = ["/src/", "/tests/", "!/tests/fixtures/validate.sh", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/Cargo.lock"]
 
 [lib]
