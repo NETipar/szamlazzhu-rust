@@ -285,3 +285,5 @@ use netipar_szamlazzhu::Invoice;
 let preview = Invoice::new().preview_pdf(true);
 # let _ = preview;
 ```
+
+Az előnézetre adott válasz a PDF-et és a végösszegeket tartalmazza, számlaszámot nem: az `invoice_number()` értéke `None`. Az előnézet PDF-jét a kliens nem tárolja el, mert a mentett PDF a számáról kapja a nevét.
