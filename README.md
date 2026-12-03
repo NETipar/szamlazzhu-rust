@@ -3,7 +3,9 @@
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
 > [!WARNING]
-> The port is under development, and the crate is not on crates.io yet. Its API may change until the first release.
+> The port is under development. The crate is not on crates.io yet, and it has not run against the real szamlazz.hu: its tests fake the Számla Agent, and compare every request with the one the PHP package sends. Its API may change until the first release.
+
+The guides are in English and in Hungarian: see [Documentation](#documentation). Magyar útmutatók: [docs/hu](docs/hu/).
 
 ## Installation
 
@@ -419,6 +421,21 @@ http.assert_sent(|request| {
 
 The client stores the PDF of the faked answer too. Call `storage::fake` on the disk first, or set `SZAMLAZZHU_SAVE_PDF` to `false` for your tests, to keep the files out of your application's storage.
 
+## Documentation
+
+| Topic | English | Magyar |
+| --- | --- | --- |
+| Configuration | [Configuration](docs/en/configuration.md) | [Konfiguráció](docs/hu/konfiguracio.md) |
+| Invoices | [Invoices](docs/en/invoices.md) | [Számlák](docs/hu/szamlak.md) |
+| Reverse, pay, delete, query | [The other invoice requests](docs/en/invoice-requests.md) | [További számlakérések](docs/hu/tovabbi-szamlakeresek.md) |
+| Receipts | [Receipts](docs/en/receipts.md) | [Nyugták](docs/hu/nyugtak.md) |
+| Taxpayer query | [Querying a taxpayer](docs/en/taxpayer.md) | [Adózó lekérdezése](docs/hu/adozo-lekerdezes.md) |
+| Answers and errors | [Answers and errors](docs/en/answers-and-errors.md) | [Válaszok és hibák](docs/hu/valaszok-es-hibak.md) |
+| Stored files | [Stored files](docs/en/stored-files.md) | [Mentett fájlok](docs/hu/mentett-fajlok.md) |
+| Session, headers, certificate, logging | [The connection](docs/en/connection.md) | [A kapcsolat](docs/hu/kapcsolat.md) |
+| Testing | [Testing](docs/en/testing.md) | [Tesztelés](docs/hu/teszteles.md) |
+| Coming from the PHP package | [Coming from the PHP package](docs/en/coming-from-php.md) | [Áttérés a PHP-csomagról](docs/hu/atteres-a-php-csomagrol.md) |
+
 ## Testing
 
 ```sh
@@ -427,6 +444,20 @@ cargo test --locked --doc
 ```
 
 The examples in this README and in the guides under `docs/` run as doctests.
+
+The tests fake szamlazz.hu. `tests/live.rs` holds the ones that call the real szamlazz.hu; they are ignored unless you name them and give a Számla Agent key. They only send requests that issue no document: a taxpayer query, a query for an invoice that does not exist, and an invoice preview. Use the key of a test account all the same:
+
+```sh
+SZAMLAZZHU_API_KEY=... cargo test --test live -- --ignored --test-threads=1
+```
+
+## Contributing
+
+Please review the [contributing guide](.github/CONTRIBUTING.md) before opening a pull request.
+
+## Security Vulnerabilities
+
+Please review the [security policy](.github/SECURITY.md) on how to report security vulnerabilities.
 
 ## Changelog
 
