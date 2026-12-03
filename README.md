@@ -2,18 +2,18 @@
 
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
-> [!WARNING]
-> The port is under development, and the crate is not on crates.io yet. Against the real szamlazz.hu it has only sent the requests that issue no document: a taxpayer query, invoice queries and an invoice preview. Every other request is tested against a fake Számla Agent, and compared with the one the PHP package sends. Its API may change until the first release.
+> [!NOTE]
+> The crate covers the requests of the PHP package: invoices and the documents created like them, receipts, queries, and the taxpayer query. The requests that issue no document (a taxpayer query, invoice queries and an invoice preview) are checked against the real szamlazz.hu. The requests that create, reverse, pay, delete or email a document follow the PHP package request by request, and have not run against the real szamlazz.hu yet.
 
 The guides are in English and in Hungarian: see [Documentation](#documentation). Magyar útmutatók: [docs/hu](docs/hu/).
 
 ## Installation
 
-Requires Rust 1.99+ and `laravel-rust` 0.1.5+. Until the first release, add the crate as a Git dependency:
+Requires Rust 1.99+ and `laravel-rust` 0.1.5+. Add the crate to your application's `Cargo.toml`:
 
 ```toml
 [dependencies]
-netipar-szamlazzhu = { git = "https://github.com/NETipar/szamlazzhu-rust" }
+netipar-szamlazzhu = "0.1"
 ```
 
 Then register the service provider in your application's `src/app.rs`:
