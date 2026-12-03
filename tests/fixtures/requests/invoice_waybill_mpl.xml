@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamla xmlns="http://www.szamlazz.hu/xmlszamla" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.szamlazz.hu/szamla/xmlszamla http://www.szamlazz.hu/szamla/docs/xsds/agent/xmlszamla.xsd">
+  <beallitasok>
+    <szamlaagentkulcs><![CDATA[test-api-key]]></szamlaagentkulcs>
+    <eszamla><![CDATA[true]]></eszamla>
+    <szamlaLetoltes><![CDATA[true]]></szamlaLetoltes>
+    <szamlaLetoltesPld><![CDATA[1]]></szamlaLetoltesPld>
+    <valaszVerzio><![CDATA[1]]></valaszVerzio>
+    <aggregator/>
+  </beallitasok>
+  <fejlec>
+    <eusAfa><![CDATA[false]]></eusAfa>
+  </fejlec>
+  <fuvarlevel>
+    <uticel><![CDATA[Budapest]]></uticel>
+    <futarSzolgalat><![CDATA[MPL]]></futarSzolgalat>
+    <vonalkod><![CDATA[1234567890]]></vonalkod>
+    <megjegyzes><![CDATA[Törékeny]]></megjegyzes>
+    <mpl>
+      <vevokod><![CDATA[VEVO-1]]></vevokod>
+      <vonalkod><![CDATA[1234567890]]></vonalkod>
+      <tomeg><![CDATA[2.5]]></tomeg>
+      <kulonszolgaltatasok><![CDATA[K-TEL]]></kulonszolgaltatasok>
+      <erteknyilvanitas><![CDATA[1500.50]]></erteknyilvanitas>
+    </mpl>
+  </fuvarlevel>
+</xmlszamla>
