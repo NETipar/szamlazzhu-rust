@@ -36,15 +36,7 @@ pub(crate) fn document(
          {BASE_URL}szamla/docs/xsds/{xsd_directory}/{schema}.xsd\">"
     );
 
-    let mut xml = XmlWriter {
-        out: root,
-        depth: 1,
-        invalid: None,
-    };
-
-    children(&mut xml);
-
-    xml.append(&["\n</", schema, ">\n"]);
+    let xml = XmlWriter::write(root, schema, children);
 
     match xml.invalid {
         Some(element) => Err(Error::XmlNotValid { element }),
@@ -52,7 +44,37 @@ pub(crate) fn document(
     }
 }
 
+/// Builds a document that follows no schema, under the given root element. Its values must be
+/// [`printable`].
+pub(crate) fn plain_document(root: &str, children: impl FnOnce(&mut XmlWriter)) -> String {
+    let start = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<{root}>");
+
+    XmlWriter::write(start, root, children).out
+}
+
+/// The text without the characters XML 1.0 forbids.
+pub(crate) fn printable(text: &str) -> String {
+    text.chars()
+        .filter(|&character| !is_forbidden(character))
+        .collect()
+}
+
 impl XmlWriter {
+    /// Writes the elements of `children` after the opened root element, and closes the root.
+    fn write(start: String, root: &str, children: impl FnOnce(&mut Self)) -> Self {
+        let mut xml = Self {
+            out: start,
+            depth: 1,
+            invalid: None,
+        };
+
+        children(&mut xml);
+
+        xml.append(&["\n</", root, ">\n"]);
+
+        xml
+    }
+
     /// Writes an element that holds the elements `children` writes. Without any, it collapses
     /// to `<name/>`.
     pub(crate) fn element(&mut self, name: &str, children: impl FnOnce(&mut Self)) {

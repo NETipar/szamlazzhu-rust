@@ -1,3 +1,4 @@
+use laravel::http::client::Attachment;
 use laravel::numeric::Decimal;
 use laravel::time::civil::Date;
 
@@ -61,9 +62,13 @@ pub struct Invoice {
     buyer: Option<Buyer>,
     waybill: Option<Waybill>,
     items: Vec<InvoiceItem>,
+    attachments: Vec<Attachment>,
 }
 
 impl Invoice {
+    /// The most files szamlazz.hu takes with one invoice.
+    pub const ATTACHMENTS_LIMIT: usize = 5;
+
     /// An invoice.
     #[must_use]
     pub fn new() -> Self {
@@ -301,8 +306,25 @@ impl Invoice {
         self
     }
 
+    /// Attaches a file, which szamlazz.hu sends to the buyer along with the invoice
+    /// notification email. A file on disk is read when the request is sent.
+    #[must_use]
+    pub fn attachment(mut self, attachment: Attachment) -> Self {
+        self.attachments.push(attachment);
+        self
+    }
+
+    /// The files attached to the document.
+    pub(crate) fn attachments(&self) -> &[Attachment] {
+        &self.attachments
+    }
+
     /// Checks what szamlazz.hu would refuse and the SDK stops before sending.
     pub(crate) fn validate(&self) -> Result<(), Error> {
+        if self.attachments.len() > Self::ATTACHMENTS_LIMIT {
+            return Err(Error::TooManyAttachments);
+        }
+
         let without_simple_items = matches!(
             self.kind,
             InvoiceKind::DeliveryNote | InvoiceKind::Corrective

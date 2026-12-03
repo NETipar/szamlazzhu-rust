@@ -79,7 +79,11 @@ impl Session {
             }
             None => cache::put(&self.key, id, self.ttl).await,
         }
-        .map_err(Error::session_store)
+        .map_err(Error::session_store)?;
+
+        tracing::debug!("Kept the szamlazz.hu session id");
+
+        Ok(())
     }
 }
 

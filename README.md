@@ -3,7 +3,7 @@
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
 > [!WARNING]
-> The port is under development, and the crate is not on crates.io yet. This version sends every request of the PHP package. It does not yet store the PDFs and the XML, attach files to an invoice, send custom headers, or use a custom certificate.
+> The port is under development, and the crate is not on crates.io yet. Its API may change until the first release.
 
 ## Installation
 
@@ -43,10 +43,19 @@ The provider reads its settings from the environment:
 - `SZAMLAZZHU_TIMEOUT`: how many seconds to wait for an answer. Defaults to `30`.
 - `SZAMLAZZHU_CONNECT_TIMEOUT`: how many seconds to wait for the connection. Defaults to `0`, which keeps the HTTP client's own limit.
 - `SZAMLAZZHU_AGGREGATOR`: the name of the aggregator the requests come through. Empty by default.
+- `SZAMLAZZHU_SAVE_PDF`: whether the client [stores the PDF](#storing-the-pdfs-and-the-answers) of a document szamlazz.hu sends. Defaults to `true`.
+- `SZAMLAZZHU_SAVE_RESPONSE_XML`: whether the client stores every answer of the Számla Agent. Defaults to `false`.
+- `SZAMLAZZHU_STORAGE_DISK`: the [storage disk](https://laravel.com/rust/docs/filesystem) of the stored files. Defaults to the application's default disk.
 - `SZAMLAZZHU_SESSION_DRIVER`: where the szamlazz.hu session id is kept between requests: `cache`, or `none` to keep no session. Defaults to `cache`.
 - `SZAMLAZZHU_SESSION_CACHE_STORE`: the cache store that keeps the session id. Defaults to the application's default store.
+- `SZAMLAZZHU_CERT_PATH`: a PEM file of the [certificate authorities](#a-certificate-file-of-your-own) the client trusts in place of the built-in ones. Unset by default.
 
-The names are those of the PHP package, so its `.env` settings carry over. The session lives in the application's [cache](https://laravel.com/rust/docs/cache), which has database and Redis stores of its own, so the PHP package's `file` and `database` session drivers are not there. Write the PHP package's `null` driver as `none`: the environment reads `null` as no value.
+The names are those of the PHP package, so its `.env` settings carry over, with these differences:
+
+- The session lives in the application's [cache](https://laravel.com/rust/docs/cache), which has database and Redis stores of its own, so the PHP package's `file` and `database` session drivers are not there. Write the PHP package's `null` driver as `none`: the environment reads `null` as no value.
+- Without `SZAMLAZZHU_STORAGE_DISK`, the files go to the application's default disk, which `FILESYSTEM_DISK` names, not always to `local`.
+- `SZAMLAZZHU_LOG_CHANNEL` is not there: the client [logs](#logging) under a target of its own, which `LOG_LEVEL` filters.
+- `SZAMLAZZHU_SAVE_REQUEST_XML` is not there. A request holds the API key, and the PHP package does not store it either.
 
 Your application may override a setting in `with_config`, which runs after the provider has read the environment:
 
@@ -85,7 +94,7 @@ pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
 }
 ```
 
-`generate_invoice` returns an `InvoiceResponse` with the document's number, its identifier at szamlazz.hu, its totals, and its PDF as bytes when `SZAMLAZZHU_DOWNLOAD_PDF` is on. When szamlazz.hu created the invoice but could not email it to the buyer, `notification_failed()` tells so.
+`generate_invoice` returns an `InvoiceResponse` with the document's number, its identifier at szamlazz.hu, its totals, and its PDF as bytes when `SZAMLAZZHU_DOWNLOAD_PDF` is on. When szamlazz.hu created the invoice but could not email it to the buyer, `notification_failed()` tells so. The client also [stores the PDF](#storing-the-pdfs-and-the-answers) on a storage disk.
 
 A request szamlazz.hu refuses fails with `Error::Agent`, which holds the Számla Agent's error code and message. The error messages are in Hungarian, as in the szamlazz.hu SDK:
 
@@ -274,6 +283,115 @@ pub async fn check(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<bool> {
 
 The `TaxpayerResponse` tells whether the taxpayer is valid; its `xml()` is the tax authority's answer, with the taxpayer's name and address.
 
+### Storing the PDFs and the answers
+
+The client stores the PDF of every document szamlazz.hu sends, as `szamlazzhu/pdf/<number>.pdf` on the storage disk, unless `SZAMLAZZHU_SAVE_PDF` is `false`. The answer tells where the file went:
+
+```rust
+use laravel::container::Inject;
+use netipar_szamlazzhu::{Invoice, Szamlazzhu};
+
+pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<Option<String>> {
+    let created = szamlazzhu.generate_invoice(&Invoice::new()).await?;
+
+    // Some("szamlazzhu/pdf/E-TESZT-2026-001.pdf")
+    Ok(created.stored_pdf().map(str::to_owned))
+}
+```
+
+A PDF that cannot be stored does not fail the request, because the document exists at szamlazz.hu by then and you need its number. The client logs the failure as an error, `stored_pdf()` is `None`, and the PDF is still in `pdf()`.
+
+With `SZAMLAZZHU_SAVE_RESPONSE_XML`, the client also stores every answer of the Számla Agent, refusals included, as `szamlazzhu/xml/response-<kind>-<time>.xml`. An XML answer is stored as it arrived; a text answer is stored as a document of its headers and its body. The session cookie is left out of the file.
+
+The directories are the `storage_pdf_path` and `storage_xml_path` settings, which your application sets in `with_config`:
+
+```rust
+use laravel::Application;
+use netipar_szamlazzhu::{SzamlazzhuConfig, SzamlazzhuServiceProvider};
+
+let app = Application::configure()
+#     .replace_env(laravel::config::Env::default())
+    .with_providers(|providers| {
+        providers.add(SzamlazzhuServiceProvider);
+    })
+    .with_config(|config, _| {
+        config.section_mut::<SzamlazzhuConfig>().storage_pdf_path = "invoices".to_owned();
+    })
+    .create();
+# assert_eq!(
+#     app.config().section::<SzamlazzhuConfig>().storage_xml_path,
+#     "szamlazzhu/xml",
+# );
+```
+
+### Attaching files to an invoice
+
+szamlazz.hu sends the files attached to an invoice along with the invoice notification email. An invoice takes up to five of them, as the framework's HTTP client describes a file: one on disk, or one in memory.
+
+```rust
+use laravel::http::client::Attachment;
+use netipar_szamlazzhu::Invoice;
+
+let invoice = Invoice::new()
+    .attachment(Attachment::from_path("storage/app/private/terms.pdf"))
+    .attachment(Attachment::from_data("Thank you for your order.", "note.txt"));
+# let _ = invoice;
+```
+
+A relative path is under the application's base path, and the file is read when the request is sent. To attach a file of a storage disk, read it and pass its contents to `Attachment::from_data`.
+
+### Custom headers
+
+`with_header` gives a copy of the client that sends a header of its own with every request, so the client your handlers share stays as it is:
+
+```rust
+use laravel::container::Inject;
+use netipar_szamlazzhu::{Invoice, Szamlazzhu};
+
+pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<()> {
+    szamlazzhu
+        .with_header("X-Partner", "acme")
+        .generate_invoice(&Invoice::new())
+        .await?;
+
+    Ok(())
+}
+```
+
+To send a header with every request of your application, replace the package's client in `with_services`:
+
+```rust
+use laravel::Application;
+use netipar_szamlazzhu::{Szamlazzhu, SzamlazzhuConfig, SzamlazzhuServiceProvider};
+
+let app = Application::configure()
+#     .replace_env(laravel::config::Env::default())
+    .with_providers(|providers| {
+        providers.add(SzamlazzhuServiceProvider);
+    })
+    .with_services(|services| {
+        services.singleton(async |app| {
+            let config = app.config().section::<SzamlazzhuConfig>();
+
+            Ok(Szamlazzhu::new(config).with_header("X-Partner", "acme"))
+        });
+    })
+    .create();
+# let _ = app;
+```
+
+### A certificate file of your own
+
+`SZAMLAZZHU_CERT_PATH` names a PEM file of certificate authorities. The client then trusts only those when it connects to szamlazz.hu, in place of the built-in ones. When the file cannot be read, or it holds no certificate, every request fails with `Error::Certificate`.
+
+### Logging
+
+The client writes to your application's [log](https://laravel.com/rust/docs/logging) under the `netipar_szamlazzhu` target: each request and each stored file at `debug`, an invoice szamlazz.hu could not email to the buyer at `warn`, and a file that could not be stored at `error`. The API key, the session id and the documents never reach the log. To see the `debug` lines, raise the target's level:
+
+```ini
+LOG_LEVEL=info,netipar_szamlazzhu=debug
+```
+
 ### Faking szamlazz.hu in your tests
 
 The requests go through Laravel's [HTTP client](https://laravel.com/rust/docs/http-client), so `client::fake()` answers them in your application's tests. A created invoice comes back with its number in the `szlahu_szamlaszam` header and its PDF as the body:
@@ -298,6 +416,8 @@ http.assert_sent(|request| {
 });
 # }
 ```
+
+The client stores the PDF of the faked answer too. Call `storage::fake` on the disk first, or set `SZAMLAZZHU_SAVE_PDF` to `false` for your tests, to keep the files out of your application's storage.
 
 ## Testing
 

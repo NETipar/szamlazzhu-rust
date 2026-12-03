@@ -16,10 +16,13 @@ pub const API_KEY: &str = "test-api-key";
 /// The bytes the fake answers send as the PDF of a document.
 pub const PDF: &[u8] = b"%PDF-1.4 fake";
 
+/// The host application of the tests. It stores no PDF, so only the tests about storing, which
+/// fake the disk, write files.
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_env("SZAMLAZZHU_API_KEY", API_KEY)
+        .with_env("SZAMLAZZHU_SAVE_PDF", "false")
         .with_providers(|providers| {
             providers.add(SzamlazzhuServiceProvider);
         })

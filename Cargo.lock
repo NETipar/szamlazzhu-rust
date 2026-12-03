@@ -2124,6 +2124,7 @@ dependencies = [
  "roxmltree",
  "sha2",
  "thiserror",
+ "tracing",
 ]
 
 [[package]]
