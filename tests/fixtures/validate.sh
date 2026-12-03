@@ -29,6 +29,11 @@ trap 'rm -rf "$schemas"' EXIT
 xsd_directory() {
     case "$1" in
         xmlszamla) echo agent ;;
+        xmlszamlast) echo agentst ;;
+        xmlszamlakifiz) echo agentkifiz ;;
+        xmlszamlaxml) echo agentxml ;;
+        xmlszamlapdf) echo agentpdf ;;
+        xmlszamladbkdel) echo dijbekerodel ;;
         *) return 1 ;;
     esac
 }

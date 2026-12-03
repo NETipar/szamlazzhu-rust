@@ -82,13 +82,7 @@ impl InvoiceResponse {
         response_type: ResponseType,
         download_pdf: bool,
     ) -> Result<Self, Error> {
-        if header(response, "szlahu_down").is_some_and(|down| !down.is_empty()) {
-            return Err(Error::SystemDown);
-        }
-
-        if response.bytes().is_empty() {
-            return Err(Error::EmptyResponse);
-        }
+        check_answered(response)?;
 
         let pdf = match response_type {
             ResponseType::Xml => pdf_in_xml(&response.text())?,
@@ -107,23 +101,7 @@ impl InvoiceResponse {
         };
 
         let invoice_number = header(response, "szlahu_szamlaszam");
-        let error_code = header(response, "szlahu_error_code").unwrap_or_default();
-        let error_message = header(response, "szlahu_error")
-            .map_or_default(|message| percent_decode(&message, true));
-
-        let failed = !error_code.is_empty() || !error_message.is_empty();
-        let code = error_code.trim().parse::<i32>().ok();
-        let has_number = invoice_number
-            .as_deref()
-            .is_some_and(|number| !number.is_empty());
-        let notification_failed = has_number && code == Some(NOTIFICATION_SEND_FAILED);
-
-        if failed && !notification_failed {
-            return Err(Error::Agent {
-                code,
-                message: error_message,
-            });
-        }
+        let notification_failed = check_accepted(response, invoice_number.as_deref())?;
 
         Ok(Self {
             invoice_number,
@@ -153,6 +131,95 @@ impl fmt::Debug for InvoiceResponse {
             .field("notification_failed", &self.notification_failed)
             .finish()
     }
+}
+
+/// The data of an invoice, as szamlazz.hu describes it.
+#[derive(Clone)]
+pub struct InvoiceData {
+    xml: String,
+    pdf: Option<Vec<u8>>,
+}
+
+impl InvoiceData {
+    /// The XML document that holds the invoice's data.
+    #[must_use]
+    pub fn xml(&self) -> &str {
+        &self.xml
+    }
+
+    /// The PDF of the invoice, when the query asked for it.
+    #[must_use]
+    pub fn pdf(&self) -> Option<&[u8]> {
+        self.pdf.as_deref()
+    }
+
+    /// Reads the answer to an invoice data query, which is always an XML response.
+    pub(crate) fn parse(response: &Response, with_pdf: bool) -> Result<Self, Error> {
+        check_answered(response)?;
+
+        let xml = response.text().into_owned();
+        let pdf = pdf_in_xml(&xml)?;
+
+        check_accepted(response, None)?;
+
+        Ok(Self {
+            xml,
+            pdf: pdf.filter(|_| with_pdf),
+        })
+    }
+}
+
+impl fmt::Debug for InvoiceData {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("InvoiceData")
+            .field("xml_bytes", &self.xml.len())
+            .field("pdf_bytes", &self.pdf.as_ref().map(Vec::len))
+            .finish()
+    }
+}
+
+/// Reads the answer to a request that only succeeds or fails, such as a deletion.
+pub(crate) fn check_done(response: &Response) -> Result<(), Error> {
+    check_answered(response)?;
+    check_accepted(response, None)?;
+
+    Ok(())
+}
+
+/// Checks that szamlazz.hu is up and that it sent a body.
+fn check_answered(response: &Response) -> Result<(), Error> {
+    if header(response, "szlahu_down").is_some_and(|down| !down.is_empty()) {
+        return Err(Error::SystemDown);
+    }
+
+    if response.bytes().is_empty() {
+        return Err(Error::EmptyResponse);
+    }
+
+    Ok(())
+}
+
+/// Checks that the Számla Agent reported no error in the headers. An invoice that it created
+/// but could not email to the buyer is not a failure: the result tells whether that happened.
+fn check_accepted(response: &Response, invoice_number: Option<&str>) -> Result<bool, Error> {
+    let error_code = header(response, "szlahu_error_code").unwrap_or_default();
+    let error_message =
+        header(response, "szlahu_error").map_or_default(|message| percent_decode(&message, true));
+
+    let failed = !error_code.is_empty() || !error_message.is_empty();
+    let code = error_code.trim().parse::<i32>().ok();
+    let has_number = invoice_number.is_some_and(|number| !number.is_empty());
+    let notification_failed = has_number && code == Some(NOTIFICATION_SEND_FAILED);
+
+    if failed && !notification_failed {
+        return Err(Error::Agent {
+            code,
+            message: error_message,
+        });
+    }
+
+    Ok(notification_failed)
 }
 
 /// A header's value as text, whatever bytes it holds.

@@ -1,10 +1,13 @@
 use laravel::http::client::{Attachment, Client, Response};
 
 use crate::error::Error;
-use crate::request::{self, InvoiceSettings};
-use crate::response::InvoiceResponse;
+use crate::request::{self, Request, Settings};
+use crate::response::{self, InvoiceData, InvoiceResponse};
 use crate::session::Session;
-use crate::{Invoice, SzamlazzhuConfig};
+use crate::{
+    Invoice, InvoiceLookup, InvoicePayment, ProformaLookup, ResponseType, ReverseInvoice,
+    SzamlazzhuConfig,
+};
 
 /// The szamlazz.hu client, which handlers receive as `Inject<Szamlazzhu>`.
 #[derive(Debug, Clone)]
@@ -50,15 +53,8 @@ impl Szamlazzhu {
     /// when the Számla Agent refuses the request, which is an [`Error::Agent`] with its code
     /// and message.
     pub async fn generate_invoice(&self, invoice: &Invoice) -> Result<InvoiceResponse, Error> {
-        let settings = InvoiceSettings {
-            api_key: &self.config.api_key,
-            download_pdf: self.config.download_pdf,
-            response_version: self.config.response_type.code(),
-            aggregator: &self.config.aggregator,
-        };
-
-        let xml = request::invoice_xml(&settings, invoice)?;
-        let response = self.send("action-xmlagentxmlfile", xml).await?;
+        let request = request::invoice(&self.settings(), invoice)?;
+        let response = self.send(request).await?;
 
         InvoiceResponse::parse(
             &response,
@@ -67,9 +63,95 @@ impl Szamlazzhu {
         )
     }
 
+    /// Creates the reverse (storno) invoice of an invoice.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`generate_invoice`](Self::generate_invoice) does.
+    pub async fn generate_reverse_invoice(
+        &self,
+        invoice: &ReverseInvoice,
+    ) -> Result<InvoiceResponse, Error> {
+        let request = request::reverse_invoice(&self.settings(), invoice)?;
+        let response = self.send(request).await?;
+
+        InvoiceResponse::parse(
+            &response,
+            self.config.response_type,
+            self.config.download_pdf,
+        )
+    }
+
+    /// Records payments on an invoice.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the request holds more credit notes than szamlazz.hu takes, when szamlazz.hu
+    /// cannot be reached, and when the Számla Agent refuses the request.
+    pub async fn pay_invoice(&self, payment: &InvoicePayment) -> Result<InvoiceResponse, Error> {
+        let request = request::payment(&self.settings(), payment)?;
+        let response = self.send(request).await?;
+
+        // The Számla Agent answers a payment with a text response, whatever the settings ask.
+        InvoiceResponse::parse(&response, ResponseType::Text, self.config.download_pdf)
+    }
+
+    /// Deletes a proforma invoice.
+    ///
+    /// # Errors
+    ///
+    /// Fails when szamlazz.hu cannot be reached, and when the Számla Agent refuses the request.
+    pub async fn delete_proforma(&self, proforma: &ProformaLookup) -> Result<(), Error> {
+        let request = request::proforma_deletion(&self.settings(), proforma)?;
+        let response = self.send(request).await?;
+
+        response::check_done(&response)
+    }
+
+    /// Asks for the data of an invoice, as the XML szamlazz.hu describes it in, along with its
+    /// PDF when `with_pdf` is set.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the external identifier is empty, when szamlazz.hu cannot be reached, and
+    /// when the Számla Agent refuses the request.
+    pub async fn invoice_data(
+        &self,
+        invoice: &InvoiceLookup,
+        with_pdf: bool,
+    ) -> Result<InvoiceData, Error> {
+        let request = request::invoice_data(&self.settings(), invoice, with_pdf)?;
+        let response = self.send(request).await?;
+
+        InvoiceData::parse(&response, with_pdf)
+    }
+
+    /// Asks for the PDF of an invoice.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`invoice_data`](Self::invoice_data) does.
+    pub async fn invoice_pdf(&self, invoice: &InvoiceLookup) -> Result<InvoiceResponse, Error> {
+        let request = request::invoice_pdf(&self.settings(), invoice)?;
+        let response = self.send(request).await?;
+
+        InvoiceResponse::parse(&response, self.config.response_type, true)
+    }
+
+    fn settings(&self) -> Settings<'_> {
+        Settings {
+            api_key: &self.config.api_key,
+            download_pdf: self.config.download_pdf,
+            response_version: self.config.response_type.code(),
+            aggregator: &self.config.aggregator,
+        }
+    }
+
     /// Posts a request document as the file of the form field the Számla Agent reads it from,
     /// within the kept session.
-    async fn send(&self, field: &str, xml: String) -> Result<Response, Error> {
+    async fn send(&self, request: Request) -> Result<Response, Error> {
+        let Request { field, xml } = request;
+
         let mut request = self
             .http
             .post(&self.config.api_url)

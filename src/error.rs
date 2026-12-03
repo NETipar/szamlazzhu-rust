@@ -19,6 +19,14 @@ pub enum Error {
         element: String,
     },
 
+    /// A query by external identifier has an empty identifier.
+    #[error("A külső számlaazonosító üres")]
+    ExternalIdEmpty,
+
+    /// A payment request holds more credit notes than szamlazz.hu takes.
+    #[error("Egy kérésben legfeljebb 5 jóváírás rögzíthető")]
+    TooManyCreditNotes,
+
     /// The request did not reach szamlazz.hu, or no answer arrived in time.
     #[error("Sikertelen kapcsolódás - {0}")]
     Connection(#[source] client::Error),
