@@ -285,3 +285,5 @@ use netipar_szamlazzhu::Invoice;
 let preview = Invoice::new().preview_pdf(true);
 # let _ = preview;
 ```
+
+The answer to a preview holds the PDF and the totals, and no invoice number: `invoice_number()` is `None`. The client does not store the PDF of a preview, because a stored PDF is named after its number.

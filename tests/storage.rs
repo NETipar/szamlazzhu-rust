@@ -189,6 +189,32 @@ async fn an_answer_without_a_pdf_stores_no_file(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// A preview is answered as szamlazz.hu answers one: with the totals and the PDF, and without
+/// an invoice number.
+#[laravel::test(app = create)]
+async fn the_pdf_of_a_preview_has_no_number_to_be_stored_under(
+    app: Application,
+) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let _http = common::fake_agent(
+        client::response()
+            .header("szlahu_id", "0")
+            .header("szlahu_nettovegosszeg", "10000")
+            .header("szlahu_bruttovegosszeg", "12700")
+            .header("content-type", "application/pdf")
+            .body(common::PDF),
+    );
+
+    let preview = common::generate_invoice(&app, &Invoice::new().preview_pdf(true)).await?;
+
+    assert_eq!(preview.invoice_number(), None);
+    assert_eq!(preview.pdf(), Some(common::PDF));
+    assert_eq!(preview.stored_pdf(), None);
+    disk.assert_missing("szamlazzhu/pdf/.pdf").await;
+
+    Ok(())
+}
+
 #[laravel::test(app = on_another_disk)]
 async fn the_settings_name_the_disk_and_the_directory(app: Application) -> laravel::Result<()> {
     let local = storage::fake("local")?;

@@ -3,7 +3,7 @@
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
 > [!WARNING]
-> The port is under development. The crate is not on crates.io yet, and it has not run against the real szamlazz.hu: its tests fake the Számla Agent, and compare every request with the one the PHP package sends. Its API may change until the first release.
+> The port is under development, and the crate is not on crates.io yet. Against the real szamlazz.hu it has only sent the requests that issue no document: a taxpayer query, invoice queries and an invoice preview. Every other request is tested against a fake Számla Agent, and compared with the one the PHP package sends. Its API may change until the first release.
 
 The guides are in English and in Hungarian: see [Documentation](#documentation). Magyar útmutatók: [docs/hu](docs/hu/).
 
