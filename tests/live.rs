@@ -2,9 +2,10 @@
 //! network and the Számla Agent key of a szamlazz.hu account.
 //!
 //! szamlazz.hu has no sandbox, so the tests only send requests that issue no document: a
-//! taxpayer query, a query for an invoice that does not exist, and an invoice preview, for
-//! which the published schema says that no document is created. Use the key of a test account
-//! all the same. Give the key in the environment and name the ignored tests:
+//! taxpayer query, queries for the data and the PDF of an invoice that does not exist, and an
+//! invoice preview, for which the published schema says that no document is created. Use the
+//! key of a test account all the same. Give the key in the environment and name the ignored
+//! tests:
 //!
 //! ```sh
 //! SZAMLAZZHU_API_KEY=... cargo test --test live -- --ignored --nocapture --test-threads=1
@@ -69,26 +70,57 @@ async fn a_taxpayer_query_is_answered(app: Application) {
     );
 }
 
-#[laravel::test(app = create)]
-#[ignore = "calls the real szamlazz.hu, and needs SZAMLAZZHU_API_KEY"]
-async fn a_query_for_an_unknown_invoice_is_refused_by_the_agent(app: Application) {
+/// The number of an invoice no account holds.
+fn unknown_invoice() -> InvoiceLookup {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("the clock is after 1970")
         .as_nanos();
 
-    let error = app
-        .resolve::<Szamlazzhu>()
-        .await
-        .invoice_data(&InvoiceLookup::number(format!("NO-SUCH-{nanos}")), false)
-        .await
-        .expect_err("there is no such invoice");
+    InvoiceLookup::number(format!("NO-SUCH-{nanos}"))
+}
 
+/// Asserts that szamlazz.hu refused a query. An agent error shows that szamlazz.hu read the
+/// request and that the package read the refusal; any other error is a request or an answer in
+/// a shape one side does not expect.
+#[track_caller]
+fn assert_refused_by_the_agent(error: &Error) {
     println!("{error}");
 
-    // An agent error shows that szamlazz.hu read the request and that the package read the
-    // refusal. Any other error is a request or an answer in a shape one side does not expect.
     assert!(matches!(error, Error::Agent { .. }), "{error:?}");
+}
+
+#[laravel::test(app = create)]
+#[ignore = "calls the real szamlazz.hu, and needs SZAMLAZZHU_API_KEY"]
+async fn a_query_for_an_unknown_invoice_is_refused_by_the_agent(app: Application) {
+    let answer = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_data(&unknown_invoice(), false)
+        .await;
+
+    match answer {
+        Ok(data) => panic!(
+            "there is no such invoice, yet the answer is:\n{}",
+            data.xml()
+        ),
+        Err(error) => assert_refused_by_the_agent(&error),
+    }
+}
+
+#[laravel::test(app = create)]
+#[ignore = "calls the real szamlazz.hu, and needs SZAMLAZZHU_API_KEY"]
+async fn a_query_for_the_pdf_of_an_unknown_invoice_is_refused_by_the_agent(app: Application) {
+    let answer = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_pdf(&unknown_invoice())
+        .await;
+
+    match answer {
+        Ok(invoice) => panic!("there is no such invoice, yet the answer is: {invoice:?}"),
+        Err(error) => assert_refused_by_the_agent(&error),
+    }
 }
 
 #[laravel::test(app = create)]
@@ -96,7 +128,8 @@ async fn a_query_for_an_unknown_invoice_is_refused_by_the_agent(app: Application
 async fn an_invoice_preview_comes_back_as_a_pdf(app: Application) {
     let today = time::today();
 
-    // A preview: szamlazz.hu renders the PDF, and issues no invoice.
+    // A preview: szamlazz.hu renders the PDF, and issues no invoice. It has no seller, so the
+    // details of the account apply.
     let invoice = Invoice::new()
         .preview_pdf(true)
         .issue_date(today)

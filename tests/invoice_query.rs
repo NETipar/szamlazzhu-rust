@@ -223,3 +223,47 @@ async fn a_refused_query_fails_with_the_agent_error(app: Application) {
 
     common::assert_refused(result);
 }
+
+#[laravel::test(app = common::create)]
+async fn a_data_query_refused_in_the_body_fails_with_the_agent_error(app: Application) {
+    let _http = common::fake_agent(common::refused_in_body());
+
+    let result = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_data(&InvoiceLookup::number("NO-SUCH-INVOICE"), false)
+        .await;
+
+    common::assert_refused_in_body(result);
+}
+
+#[laravel::test(app = common::create)]
+async fn a_pdf_query_refused_in_the_body_fails_with_the_agent_error(app: Application) {
+    let _http = common::fake_agent(common::refused_in_body());
+
+    let result = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_pdf(&InvoiceLookup::number("NO-SUCH-INVOICE"))
+        .await;
+
+    common::assert_refused_in_body(result);
+}
+
+#[laravel::test(app = common::create)]
+async fn the_number_of_a_queried_invoice_comes_from_its_data_without_the_header(app: Application) {
+    let _http = common::fake_agent(
+        laravel::http::client::response()
+            .header("content-type", "application/xml")
+            .body(INVOICE_XML.to_owned()),
+    );
+
+    let data = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_data(&InvoiceLookup::order_number("ORDER-1"), false)
+        .await
+        .expect("the data is returned");
+
+    assert_eq!(data.invoice_number(), Some("E-TESZT-2026-001"));
+}

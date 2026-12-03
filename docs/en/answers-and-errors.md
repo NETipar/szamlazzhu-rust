@@ -66,6 +66,8 @@ pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
 | `InvalidResponse` | The answer does not come from the Számla Agent. | `Érvénytelen válasz!` |
 | `ResponseXml` | The XML of the answer cannot be read. | `A válasz XML feldolgozása sikertelen: …` |
 
+The Számla Agent tells a refusal in the `szlahu_error` response headers, or in an XML body alone, as it does when a query fails. The client reads both into `Error::Agent`.
+
 ## Handling an error
 
 `Error` is not exhaustive, so a `match` on it needs an arm for the errors a later version adds:

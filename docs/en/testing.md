@@ -94,6 +94,24 @@ let answer = client::response()
 # let _ = answer;
 ```
 
+A query that fails is answered with a document of another kind, which tells the error by itself, without the error headers. The client fails with `Error::Agent`, whose code is `7` here:
+
+```rust
+use laravel::http::client;
+
+let refused = client::response()
+    .header("content-type", "application/xml")
+    .body(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamlavalasz xmlns="http://www.szamlazz.hu/xmlszamlavalasz">
+  <sikeres>false</sikeres>
+  <hibakod>7</hibakod>
+  <hibauzenet>Hiányzó adat: számla xml (ismeretlen számlaszám).</hibauzenet>
+</xmlszamlavalasz>"#,
+    );
+# let _ = refused;
+```
+
 ### A receipt
 
 A receipt request is answered with an XML document that tells whether it succeeded:

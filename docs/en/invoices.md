@@ -138,7 +138,7 @@ assert_eq!(PaymentMethod::Custom("Revolut".to_owned()).as_str(), "Revolut");
 
 ## The seller
 
-Your account holds the seller's details. A `Seller` overrides some of them for one document: the bank and the account number, the signatory, and the notification email's reply-to address, subject and text.
+Your account holds the seller's details, so a document needs no `Seller`. A `Seller` overrides some of them for one document: the bank and the account number, the signatory, and the notification email's reply-to address, subject and text.
 
 ```rust
 use netipar_szamlazzhu::{Invoice, Seller};

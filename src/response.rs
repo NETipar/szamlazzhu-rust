@@ -13,6 +13,9 @@ use crate::error::Error;
 /// The Számla Agent's error code for an invoice it created but could not email to the buyer.
 const NOTIFICATION_SEND_FAILED: i32 = 56;
 
+/// The message of a refusal that gives none.
+const REFUSED: &str = "A Számla Agent elutasította a kérést";
+
 /// A document szamlazz.hu created: its number, its totals and its PDF.
 #[derive(Clone)]
 pub struct InvoiceResponse {
@@ -89,7 +92,8 @@ impl InvoiceResponse {
     }
 
     /// Reads the answer to an invoice request. The details come from the `szlahu_*` response
-    /// headers in both response types; only the place of the PDF differs.
+    /// headers in both response types; only the place of the PDF differs. A refusal may come
+    /// in an XML body alone, whatever the response type.
     pub(crate) fn parse(
         response: &Response,
         response_type: ResponseType,
@@ -97,24 +101,44 @@ impl InvoiceResponse {
     ) -> Result<Self, Error> {
         check_answered(response)?;
 
-        let pdf = match response_type {
-            ResponseType::Xml => pdf_in_xml(&response.text())?,
+        let (document, pdf) = match response_type {
+            ResponseType::Xml => {
+                let mut document = XmlAnswer::read_unless_refused(response)?;
+                let pdf = document.pdf.take();
+
+                (document, pdf)
+            }
             ResponseType::Text => {
+                let is_pdf = is_pdf(response);
+
+                // The body of a text response is the PDF, or a line of text. A query that
+                // fails is answered with an XML document all the same.
+                let document = if is_pdf {
+                    XmlAnswer::default()
+                } else {
+                    XmlAnswer::read(&response.text()).unwrap_or_default()
+                };
+
                 let from_agent = response
                     .headers()
                     .keys()
                     .any(|name| name.as_str().contains("szlahu_"));
 
-                if !from_agent {
+                if !from_agent && document.refusal.is_none() {
                     return Err(Error::InvalidResponse);
                 }
 
-                is_pdf(response).then(|| response.bytes().to_vec())
+                (document, is_pdf.then(|| response.bytes().to_vec()))
             }
         };
 
-        let invoice_number = header(response, "szlahu_szamlaszam");
-        let notification_failed = check_accepted(response, invoice_number.as_deref())?;
+        let invoice_number = header(response, "szlahu_szamlaszam").or(document.invoice_number);
+
+        let notification_failed = check_accepted(
+            response,
+            invoice_number.as_deref(),
+            document.refusal.as_ref(),
+        )?;
 
         Ok(Self {
             invoice_number,
@@ -188,19 +212,19 @@ impl InvoiceData {
         self
     }
 
-    /// Reads the answer to an invoice data query, which is always an XML response.
+    /// Reads the answer to an invoice data query, which is always an XML response: the data
+    /// of the invoice, or a document that tells why the query failed.
     pub(crate) fn parse(response: &Response, with_pdf: bool) -> Result<Self, Error> {
         check_answered(response)?;
 
-        let xml = response.text().into_owned();
-        let pdf = pdf_in_xml(&xml)?;
+        let document = XmlAnswer::read_unless_refused(response)?;
 
-        check_accepted(response, None)?;
+        check_accepted(response, None, document.refusal.as_ref())?;
 
         Ok(Self {
-            invoice_number: header(response, "szlahu_szamlaszam"),
-            xml,
-            pdf: pdf.filter(|_| with_pdf),
+            invoice_number: header(response, "szlahu_szamlaszam").or(document.invoice_number),
+            xml: response.text().into_owned(),
+            pdf: document.pdf.filter(|_| with_pdf),
             stored_pdf: None,
         })
     }
@@ -469,9 +493,75 @@ impl TaxpayerResponse {
 /// Reads the answer to a request that only succeeds or fails, such as a deletion.
 pub(crate) fn check_done(response: &Response) -> Result<(), Error> {
     check_answered(response)?;
-    check_accepted(response, None)?;
+
+    let document = XmlAnswer::read(&response.text()).unwrap_or_default();
+
+    check_accepted(response, None, document.refusal.as_ref())?;
 
     Ok(())
+}
+
+/// What the XML body of an answer to an invoice request tells besides the headers.
+#[derive(Debug, Default)]
+struct XmlAnswer {
+    /// The error of an `xmlszamlavalasz` document that says the request did not succeed.
+    refusal: Option<Refusal>,
+    /// The number of the invoice: of the one an `xmlszamlavalasz` document reports, or of the
+    /// one a `szamla` document describes.
+    invoice_number: Option<String>,
+    /// The PDF the document holds in its `pdf` element, as base64 text.
+    pdf: Option<Vec<u8>>,
+}
+
+/// The error code and message a refused request is answered with.
+#[derive(Debug)]
+struct Refusal {
+    code: Option<i32>,
+    message: String,
+}
+
+impl XmlAnswer {
+    fn read(body: &str) -> Result<Self, Error> {
+        let document = parse_xml(body)?;
+        let root = document.root_element();
+        let text = |name| child_text(root, name).map(str::trim);
+
+        let refusal = (text("sikeres") == Some("false")).then(|| Refusal {
+            code: text("hibakod").and_then(|code| code.parse().ok()),
+            message: text("hibauzenet").unwrap_or_default().to_owned(),
+        });
+
+        let invoice_number = text("szamlaszam")
+            .or_else(|| {
+                child(root, "alap")
+                    .and_then(|base| child_text(base, "szamlaszam"))
+                    .map(str::trim)
+            })
+            .filter(|number| !number.is_empty())
+            .map(str::to_owned);
+
+        let pdf = document
+            .descendants()
+            .find(|node| node.tag_name().name() == "pdf")
+            .and_then(|node| node.text())
+            .map(decode_base64)
+            .transpose()?;
+
+        Ok(Self {
+            refusal,
+            invoice_number,
+            pdf,
+        })
+    }
+
+    /// Reads the body of an answer that is an XML document. When the headers already tell an
+    /// error, the body need not be one: the refusal is the headers' to tell.
+    fn read_unless_refused(response: &Response) -> Result<Self, Error> {
+        match Self::read(&response.text()) {
+            Err(_) if error_in_headers(response).is_some() => Ok(Self::default()),
+            document => document,
+        }
+    }
 }
 
 /// Checks that szamlazz.hu is up and that it sent a body.
@@ -487,26 +577,43 @@ fn check_answered(response: &Response) -> Result<(), Error> {
     Ok(())
 }
 
-/// Checks that the Számla Agent reported no error in the headers. An invoice that it created
-/// but could not email to the buyer is not a failure: the result tells whether that happened.
-fn check_accepted(response: &Response, invoice_number: Option<&str>) -> Result<bool, Error> {
-    let error_code = header(response, "szlahu_error_code").unwrap_or_default();
-    let error_message =
-        header(response, "szlahu_error").map_or_default(|message| percent_decode(&message, true));
+/// Checks that the Számla Agent reported no error: in the headers, where most requests carry
+/// it, or in the XML body, where a query carries it alone. An invoice that it created but
+/// could not email to the buyer is not a failure: the result tells whether that happened.
+fn check_accepted(
+    response: &Response,
+    invoice_number: Option<&str>,
+    in_body: Option<&Refusal>,
+) -> Result<bool, Error> {
+    let in_body = in_body.map(|refusal| (refusal.code, refusal.message.clone()));
 
-    let failed = !error_code.is_empty() || !error_message.is_empty();
-    let code = error_code.trim().parse::<i32>().ok();
+    let Some((code, message)) = error_in_headers(response).or(in_body) else {
+        return Ok(false);
+    };
+
     let has_number = invoice_number.is_some_and(|number| !number.is_empty());
-    let notification_failed = has_number && code == Some(NOTIFICATION_SEND_FAILED);
 
-    if failed && !notification_failed {
-        return Err(Error::Agent {
-            code,
-            message: error_message,
-        });
+    if has_number && code == Some(NOTIFICATION_SEND_FAILED) {
+        return Ok(true);
     }
 
-    Ok(notification_failed)
+    Err(Error::Agent {
+        code,
+        message: if message.is_empty() && code.is_none() {
+            REFUSED.to_owned()
+        } else {
+            message
+        },
+    })
+}
+
+/// The error code and message of the `szlahu_error*` headers, when the answer has them.
+fn error_in_headers(response: &Response) -> Option<(Option<i32>, String)> {
+    let code = header(response, "szlahu_error_code").unwrap_or_default();
+    let message =
+        header(response, "szlahu_error").map_or_default(|message| percent_decode(&message, true));
+
+    (!code.is_empty() || !message.is_empty()).then(|| (code.trim().parse().ok(), message))
 }
 
 /// A header's value as text, whatever bytes it holds.
@@ -530,16 +637,6 @@ fn is_pdf(response: &Response) -> bool {
         .to_ascii_lowercase()
         .starts_with("application/pdf")
         || disposition.to_ascii_lowercase().contains("pdf")
-}
-
-/// The PDF an XML response holds in its `pdf` element, as base64 text.
-fn pdf_in_xml(body: &str) -> Result<Option<Vec<u8>>, Error> {
-    parse_xml(body)?
-        .descendants()
-        .find(|node| node.tag_name().name() == "pdf")
-        .and_then(|node| node.text())
-        .map(decode_base64)
-        .transpose()
 }
 
 fn parse_xml(body: &str) -> Result<roxmltree::Document<'_>, Error> {

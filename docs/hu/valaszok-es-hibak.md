@@ -66,6 +66,8 @@ Az `Error` egyetlen enum. Az üzenetei magyarok, ahogy a szamlazz.hu SDK-jában.
 | `InvalidResponse` | A válasz nem a Számla Agenttől származik. | `Érvénytelen válasz!` |
 | `ResponseXml` | A válasz XML-je nem olvasható. | `A válasz XML feldolgozása sikertelen: …` |
 
+A Számla Agent az elutasítást a `szlahu_error` válaszfejlécekben közli, vagy csak az XML-törzsben, ahogy a sikertelen lekérdezésnél teszi. A kliens mindkettőt `Error::Agent` hibába olvassa.
+
 ## Egy hiba kezelése
 
 Az `Error` nem kimerítő, ezért a rajta végzett `match`-nek kell egy ág azokra a hibákra is, amelyeket egy későbbi verzió ad hozzá:

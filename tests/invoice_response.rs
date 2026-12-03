@@ -204,3 +204,54 @@ async fn a_failed_connection_is_reported(app: Application) {
     assert!(matches!(error, Error::Connection(_)));
     assert!(error.to_string().starts_with("Sikertelen kapcsolódás - "));
 }
+
+#[laravel::test(app = xml_response)]
+async fn an_xml_response_refused_in_the_body_fails_with_the_agent_error(app: Application) {
+    let _http = common::fake_agent(common::refused_in_body());
+
+    common::assert_refused_in_body(common::generate_invoice(&app, &Invoice::new()).await);
+}
+
+#[laravel::test(app = xml_response)]
+async fn the_error_headers_tell_the_refusal_when_the_body_is_not_xml(app: Application) {
+    let _http = common::fake_agent(common::refused());
+
+    common::assert_refused(common::generate_invoice(&app, &Invoice::new()).await);
+}
+
+#[laravel::test(app = xml_response)]
+async fn a_refusal_without_a_reason_still_fails(app: Application) {
+    let _http = common::fake_agent(
+        client::response().body("<xmlszamlavalasz><sikeres>false</sikeres></xmlszamlavalasz>"),
+    );
+
+    let error = common::generate_invoice(&app, &Invoice::new())
+        .await
+        .expect_err("the request is refused");
+
+    assert!(matches!(&error, Error::Agent { code: None, .. }));
+    assert_eq!(
+        error.to_string(),
+        "Agent hiba: [], A Számla Agent elutasította a kérést"
+    );
+}
+
+#[laravel::test(app = xml_response)]
+async fn a_failed_notification_in_an_xml_body_does_not_fail_the_created_invoice(app: Application) {
+    let _http = common::fake_agent(client::response().body(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmlszamlavalasz xmlns="http://www.szamlazz.hu/xmlszamlavalasz">
+  <sikeres>false</sikeres>
+  <hibakod>56</hibakod>
+  <hibauzenet>Az értesítő nem ment ki</hibauzenet>
+  <szamlaszam>E-TESZT-2026-001</szamlaszam>
+</xmlszamlavalasz>"#,
+    ));
+
+    let invoice = common::generate_invoice(&app, &Invoice::new())
+        .await
+        .expect("the invoice is created");
+
+    assert_eq!(invoice.invoice_number(), Some("E-TESZT-2026-001"));
+    assert!(invoice.notification_failed());
+}

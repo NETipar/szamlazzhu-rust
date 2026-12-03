@@ -445,7 +445,7 @@ cargo test --locked --doc
 
 The examples in this README and in the guides under `docs/` run as doctests.
 
-The tests fake szamlazz.hu. `tests/live.rs` holds the ones that call the real szamlazz.hu; they are ignored unless you name them and give a Számla Agent key. They only send requests that issue no document: a taxpayer query, a query for an invoice that does not exist, and an invoice preview. Use the key of a test account all the same:
+The tests fake szamlazz.hu. `tests/live.rs` holds the ones that call the real szamlazz.hu; they are ignored unless you name them and give a Számla Agent key. They only send requests that issue no document: a taxpayer query, queries for an invoice that does not exist, and an invoice preview. Use the key of a test account all the same:
 
 ```sh
 SZAMLAZZHU_API_KEY=... cargo test --test live -- --ignored --test-threads=1
