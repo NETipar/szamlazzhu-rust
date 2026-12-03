@@ -34,6 +34,11 @@ xsd_directory() {
         xmlszamlaxml) echo agentxml ;;
         xmlszamlapdf) echo agentpdf ;;
         xmlszamladbkdel) echo dijbekerodel ;;
+        xmlnyugtacreate) echo nyugtacreate ;;
+        xmlnyugtast) echo nyugtast ;;
+        xmlnyugtasend) echo nyugtasend ;;
+        xmlnyugtaget) echo nyugtaget ;;
+        xmltaxpayer) echo taxpayer ;;
         *) return 1 ;;
     esac
 }

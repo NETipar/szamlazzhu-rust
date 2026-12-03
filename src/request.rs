@@ -2,7 +2,10 @@
 
 use crate::error::Error;
 use crate::xml::{self, XmlWriter};
-use crate::{Invoice, InvoiceLookup, InvoicePayment, ProformaLookup, ReverseInvoice};
+use crate::{
+    Invoice, InvoiceLookup, InvoicePayment, ProformaLookup, Receipt, ReceiptEmail, ReceiptLookup,
+    ReverseInvoice, ReverseReceipt,
+};
 
 /// A request document, and the form field the Számla Agent reads it from.
 #[derive(Debug)]
@@ -154,6 +157,103 @@ pub(crate) fn invoice_pdf(
         field: "action-szamla_agent_pdf",
         xml,
     })
+}
+
+/// The `xmlnyugtacreate` document, which creates a receipt.
+pub(crate) fn receipt(settings: &Settings<'_>, receipt: &Receipt) -> Result<Request, Error> {
+    receipt.validate()?;
+
+    let xml = xml::document("xmlnyugtacreate", "nyugtacreate", |xml| {
+        receipt_settings(xml, settings);
+        receipt.write_xml(xml);
+    })?;
+
+    Ok(Request {
+        field: "action-szamla_agent_nyugta_create",
+        xml,
+    })
+}
+
+/// The `xmlnyugtast` document, which creates the reverse receipt of a receipt.
+pub(crate) fn reverse_receipt(
+    settings: &Settings<'_>,
+    receipt: &ReverseReceipt,
+) -> Result<Request, Error> {
+    let xml = xml::document("xmlnyugtast", "nyugtast", |xml| {
+        receipt_settings(xml, settings);
+        receipt.write_xml(xml);
+    })?;
+
+    Ok(Request {
+        field: "action-szamla_agent_nyugta_storno",
+        xml,
+    })
+}
+
+/// The `xmlnyugtasend` document, which emails a receipt.
+pub(crate) fn receipt_email(
+    settings: &Settings<'_>,
+    email: &ReceiptEmail,
+) -> Result<Request, Error> {
+    let xml = xml::document("xmlnyugtasend", "nyugtasend", |xml| {
+        xml.element("beallitasok", |xml| {
+            xml.text("szamlaagentkulcs", settings.api_key);
+        });
+
+        email.write_xml(xml);
+    })?;
+
+    Ok(Request {
+        field: "action-szamla_agent_nyugta_send",
+        xml,
+    })
+}
+
+/// The `xmlnyugtaget` document, which asks for the data of a receipt.
+pub(crate) fn receipt_data(
+    settings: &Settings<'_>,
+    receipt: &ReceiptLookup,
+) -> Result<Request, Error> {
+    let xml = xml::document("xmlnyugtaget", "nyugtaget", |xml| {
+        receipt_settings(xml, settings);
+
+        xml.element("fejlec", |xml| match receipt {
+            ReceiptLookup::Number(number) => xml.text("nyugtaszam", number),
+            ReceiptLookup::OrderNumber(order_number) => xml.text("rendelesSzam", order_number),
+        });
+    })?;
+
+    Ok(Request {
+        field: "action-szamla_agent_nyugta_get",
+        xml,
+    })
+}
+
+/// The `xmltaxpayer` document, which asks for the data of a taxpayer. The Számla Agent takes
+/// the first eight characters of the tax number, the taxpayer's identifier.
+pub(crate) fn taxpayer(settings: &Settings<'_>, tax_number: &str) -> Result<Request, Error> {
+    let identifier: String = tax_number.chars().take(8).collect();
+
+    let xml = xml::document("xmltaxpayer", "taxpayer", |xml| {
+        xml.element("beallitasok", |xml| {
+            xml.text("szamlaagentkulcs", settings.api_key);
+        });
+
+        xml.text("torzsszam", identifier);
+    })?;
+
+    Ok(Request {
+        field: "action-szamla_agent_taxpayer",
+        xml,
+    })
+}
+
+/// The settings of a request that creates or returns a receipt.
+fn receipt_settings(xml: &mut XmlWriter, settings: &Settings<'_>) {
+    xml.element("beallitasok", |xml| {
+        xml.text("szamlaagentkulcs", settings.api_key);
+        xml.text("pdfLetoltes", settings.download_pdf);
+    });
 }
 
 /// The settings a request that creates a document starts with.

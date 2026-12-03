@@ -2,11 +2,11 @@ use laravel::http::client::{Attachment, Client, Response};
 
 use crate::error::Error;
 use crate::request::{self, Request, Settings};
-use crate::response::{self, InvoiceData, InvoiceResponse};
+use crate::response::{self, InvoiceData, InvoiceResponse, ReceiptResponse, TaxpayerResponse};
 use crate::session::Session;
 use crate::{
-    Invoice, InvoiceLookup, InvoicePayment, ProformaLookup, ResponseType, ReverseInvoice,
-    SzamlazzhuConfig,
+    Invoice, InvoiceLookup, InvoicePayment, ProformaLookup, Receipt, ReceiptEmail, ReceiptLookup,
+    ResponseType, ReverseInvoice, ReverseReceipt, SzamlazzhuConfig,
 };
 
 /// The szamlazz.hu client, which handlers receive as `Inject<Szamlazzhu>`.
@@ -136,6 +136,73 @@ impl Szamlazzhu {
         let response = self.send(request).await?;
 
         InvoiceResponse::parse(&response, self.config.response_type, true)
+    }
+
+    /// Creates a receipt.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the receipt holds more credit notes than szamlazz.hu takes, when szamlazz.hu
+    /// cannot be reached, and when the Számla Agent refuses the request.
+    pub async fn generate_receipt(&self, receipt: &Receipt) -> Result<ReceiptResponse, Error> {
+        let request = request::receipt(&self.settings(), receipt)?;
+        let response = self.send(request).await?;
+
+        ReceiptResponse::parse(&response, self.config.download_pdf)
+    }
+
+    /// Creates the reverse (storno) receipt of a receipt.
+    ///
+    /// # Errors
+    ///
+    /// Fails when szamlazz.hu cannot be reached, and when the Számla Agent refuses the request.
+    pub async fn generate_reverse_receipt(
+        &self,
+        receipt: &ReverseReceipt,
+    ) -> Result<ReceiptResponse, Error> {
+        let request = request::reverse_receipt(&self.settings(), receipt)?;
+        let response = self.send(request).await?;
+
+        ReceiptResponse::parse(&response, self.config.download_pdf)
+    }
+
+    /// Has szamlazz.hu email a receipt.
+    ///
+    /// # Errors
+    ///
+    /// Fails when szamlazz.hu cannot be reached, and when the Számla Agent refuses the request.
+    pub async fn send_receipt(&self, email: &ReceiptEmail) -> Result<ReceiptResponse, Error> {
+        let request = request::receipt_email(&self.settings(), email)?;
+        let response = self.send(request).await?;
+
+        ReceiptResponse::parse(&response, self.config.download_pdf)
+    }
+
+    /// Asks for the data of a receipt, along with its PDF when the `download_pdf` setting is
+    /// on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when szamlazz.hu cannot be reached, and when the Számla Agent refuses the request.
+    pub async fn receipt_data(&self, receipt: &ReceiptLookup) -> Result<ReceiptResponse, Error> {
+        let request = request::receipt_data(&self.settings(), receipt)?;
+        let response = self.send(request).await?;
+
+        ReceiptResponse::parse(&response, self.config.download_pdf)
+    }
+
+    /// Asks the tax authority's registry, through szamlazz.hu, about the taxpayer with the
+    /// given tax number. The first eight characters identify the taxpayer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when szamlazz.hu cannot be reached, and when the query is refused, which is an
+    /// [`Error::TaxpayerQuery`].
+    pub async fn taxpayer(&self, tax_number: &str) -> Result<TaxpayerResponse, Error> {
+        let request = request::taxpayer(&self.settings(), tax_number)?;
+        let response = self.send(request).await?;
+
+        TaxpayerResponse::parse(&response)
     }
 
     fn settings(&self) -> Settings<'_> {

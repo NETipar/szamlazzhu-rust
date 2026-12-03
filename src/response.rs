@@ -179,6 +179,239 @@ impl fmt::Debug for InvoiceData {
     }
 }
 
+/// A receipt, as szamlazz.hu describes it in its answer.
+#[derive(Clone)]
+pub struct ReceiptResponse {
+    id: Option<i64>,
+    receipt_number: Option<String>,
+    kind: Option<String>,
+    reversed: bool,
+    reversed_receipt_number: Option<String>,
+    created: Option<String>,
+    payment_method: Option<String>,
+    currency: Option<String>,
+    test: bool,
+    pdf: Option<Vec<u8>>,
+    xml: String,
+}
+
+impl ReceiptResponse {
+    /// The identifier of the receipt at szamlazz.hu.
+    #[must_use]
+    pub fn id(&self) -> Option<i64> {
+        self.id
+    }
+
+    /// The number of the receipt.
+    #[must_use]
+    pub fn receipt_number(&self) -> Option<&str> {
+        self.receipt_number.as_deref()
+    }
+
+    /// The type code of the receipt, such as `NY` for a receipt and `SN` for a reverse receipt.
+    #[must_use]
+    pub fn kind(&self) -> Option<&str> {
+        self.kind.as_deref()
+    }
+
+    /// Whether the receipt has been reversed.
+    #[must_use]
+    pub fn is_reversed(&self) -> bool {
+        self.reversed
+    }
+
+    /// The number of the receipt that a reverse receipt reverses.
+    #[must_use]
+    pub fn reversed_receipt_number(&self) -> Option<&str> {
+        self.reversed_receipt_number.as_deref()
+    }
+
+    /// The date of issue, as szamlazz.hu writes it.
+    #[must_use]
+    pub fn created(&self) -> Option<&str> {
+        self.created.as_deref()
+    }
+
+    /// The payment method, as szamlazz.hu writes it.
+    #[must_use]
+    pub fn payment_method(&self) -> Option<&str> {
+        self.payment_method.as_deref()
+    }
+
+    /// The currency, as szamlazz.hu writes it.
+    #[must_use]
+    pub fn currency(&self) -> Option<&str> {
+        self.currency.as_deref()
+    }
+
+    /// Whether the receipt was created by a test account.
+    #[must_use]
+    pub fn is_test(&self) -> bool {
+        self.test
+    }
+
+    /// The PDF of the receipt, when the `download_pdf` setting asks for it.
+    #[must_use]
+    pub fn pdf(&self) -> Option<&[u8]> {
+        self.pdf.as_deref()
+    }
+
+    /// The XML document of the answer, which also holds the receipt's items, totals and
+    /// payments.
+    #[must_use]
+    pub fn xml(&self) -> &str {
+        &self.xml
+    }
+
+    /// Reads the answer to a receipt request. It is an XML document in both response types,
+    /// and it reports success and errors itself, not in the headers.
+    pub(crate) fn parse(response: &Response, download_pdf: bool) -> Result<Self, Error> {
+        check_answered(response)?;
+
+        let xml = response.text().into_owned();
+        let document = parse_xml(&xml)?;
+        let root = document.root_element();
+
+        if child_text(root, "sikeres") != Some("true") {
+            return Err(Error::Agent {
+                code: child_text(root, "hibakod").and_then(|code| code.trim().parse().ok()),
+                message: child_text(root, "hibauzenet")
+                    .unwrap_or_default()
+                    .to_owned(),
+            });
+        }
+
+        let pdf = child_text(root, "nyugtaPdf")
+            .filter(|_| download_pdf)
+            .map(decode_base64)
+            .transpose()?;
+
+        let base = child(root, "nyugta").and_then(|receipt| child(receipt, "alap"));
+        let text = |name| {
+            base.and_then(|base| child_text(base, name))
+                .map(str::to_owned)
+        };
+
+        Ok(Self {
+            id: text("id").and_then(|id| id.trim().parse().ok()),
+            receipt_number: text("nyugtaszam"),
+            kind: text("tipus"),
+            reversed: text("stornozott").as_deref() == Some("true"),
+            reversed_receipt_number: text("stornozottNyugtaszam"),
+            created: text("kelt"),
+            payment_method: text("fizmod"),
+            currency: text("penznem"),
+            test: text("teszt").as_deref() == Some("true"),
+            pdf,
+            xml,
+        })
+    }
+}
+
+impl fmt::Debug for ReceiptResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ReceiptResponse")
+            .field("id", &self.id)
+            .field("receipt_number", &self.receipt_number)
+            .field("kind", &self.kind)
+            .field("reversed", &self.reversed)
+            .field("reversed_receipt_number", &self.reversed_receipt_number)
+            .field("created", &self.created)
+            .field("payment_method", &self.payment_method)
+            .field("currency", &self.currency)
+            .field("test", &self.test)
+            .field("pdf_bytes", &self.pdf.as_ref().map(Vec::len))
+            .field("xml_bytes", &self.xml.len())
+            .finish()
+    }
+}
+
+/// What the tax authority's registry holds about a taxpayer.
+#[derive(Debug, Clone)]
+pub struct TaxpayerResponse {
+    request_id: Option<String>,
+    timestamp: Option<String>,
+    request_version: Option<String>,
+    valid: bool,
+    has_data: bool,
+    xml: String,
+}
+
+impl TaxpayerResponse {
+    /// The identifier of the query at the tax authority.
+    #[must_use]
+    pub fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    /// When the tax authority answered, as it writes it.
+    #[must_use]
+    pub fn timestamp(&self) -> Option<&str> {
+        self.timestamp.as_deref()
+    }
+
+    /// The version of the tax authority's interface.
+    #[must_use]
+    pub fn request_version(&self) -> Option<&str> {
+        self.request_version.as_deref()
+    }
+
+    /// Whether the tax number belongs to a valid taxpayer.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.valid
+    }
+
+    /// Whether the answer holds the taxpayer's data, such as its name and address.
+    #[must_use]
+    pub fn has_data(&self) -> bool {
+        self.has_data
+    }
+
+    /// The XML document of the answer, which holds the taxpayer's data.
+    #[must_use]
+    pub fn xml(&self) -> &str {
+        &self.xml
+    }
+
+    /// Reads the answer to a taxpayer query: the tax authority's XML document, whose elements
+    /// are read by their local names, whatever namespace prefixes it uses.
+    pub(crate) fn parse(response: &Response) -> Result<Self, Error> {
+        check_answered(response)?;
+
+        let xml = response.text().into_owned();
+        let document = parse_xml(&xml)?;
+        let root = document.root_element();
+        let result = child(root, "result");
+        let result_text = |name| result.and_then(|result| child_text(result, name));
+
+        if result_text("funcCode") != Some("OK") {
+            return Err(Error::TaxpayerQuery {
+                code: result_text("errorCode").unwrap_or_default().to_owned(),
+                message: result_text("message").unwrap_or_default().to_owned(),
+            });
+        }
+
+        let header = child(root, "header");
+        let header_text = |name| {
+            header
+                .and_then(|header| child_text(header, name))
+                .map(str::to_owned)
+        };
+
+        Ok(Self {
+            request_id: header_text("requestId"),
+            timestamp: header_text("timestamp"),
+            request_version: header_text("requestVersion"),
+            valid: child_text(root, "taxpayerValidity") == Some("true"),
+            has_data: child(root, "taxpayerData")
+                .is_some_and(|data| data.children().any(|node| node.is_element())),
+            xml,
+        })
+    }
+}
+
 /// Reads the answer to a request that only succeeds or fails, such as a deletion.
 pub(crate) fn check_done(response: &Response) -> Result<(), Error> {
     check_answered(response)?;
@@ -247,22 +480,39 @@ fn is_pdf(response: &Response) -> bool {
 
 /// The PDF an XML response holds in its `pdf` element, as base64 text.
 fn pdf_in_xml(body: &str) -> Result<Option<Vec<u8>>, Error> {
-    let document =
-        roxmltree::Document::parse(body).map_err(|error| Error::ResponseXml(error.to_string()))?;
-
-    let Some(encoded) = document
+    parse_xml(body)?
         .descendants()
         .find(|node| node.tag_name().name() == "pdf")
         .and_then(|node| node.text())
-    else {
-        return Ok(None);
-    };
+        .map(decode_base64)
+        .transpose()
+}
 
+fn parse_xml(body: &str) -> Result<roxmltree::Document<'_>, Error> {
+    roxmltree::Document::parse(body).map_err(|error| Error::ResponseXml(error.to_string()))
+}
+
+/// The child element with the given local name, whatever its namespace.
+fn child<'a, 'input>(
+    parent: roxmltree::Node<'a, 'input>,
+    name: &str,
+) -> Option<roxmltree::Node<'a, 'input>> {
+    parent
+        .children()
+        .find(|node| node.is_element() && node.tag_name().name() == name)
+}
+
+/// The text of the child element with the given local name.
+fn child_text<'a>(parent: roxmltree::Node<'a, '_>, name: &str) -> Option<&'a str> {
+    child(parent, name).and_then(|node| node.text())
+}
+
+/// Decodes base64 text, which szamlazz.hu may break into lines.
+fn decode_base64(encoded: &str) -> Result<Vec<u8>, Error> {
     let encoded: String = encoded.split_whitespace().collect();
 
     STANDARD
         .decode(encoded)
-        .map(Some)
         .map_err(|error| Error::ResponseXml(error.to_string()))
 }
 

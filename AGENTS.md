@@ -23,7 +23,8 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - Keep the `SZAMLAZZHU_*` environment variable names of the PHP package, so an existing `.env` keeps working.
 - The package only targets Laravel Rust: requests go through the framework's HTTP client, so `client::fake()` intercepts them in tests.
 - The session id is kept in the framework's cache, or nowhere with the `null` driver. Do not port the PHP package's `file` and `database` session drivers or its migration: the framework's cache already has database and Redis stores. The environment reads `null` as no value, so the `null` driver is set as `none`.
-- A document's details come from the `szlahu_*` response headers in both response types, as in the PHP package; an XML response only differs in holding the PDF as base64 text.
+- An invoice's details come from the `szlahu_*` response headers in both response types, as in the PHP package; an XML response only differs in holding the PDF as base64 text. A receipt request and the taxpayer query are answered with an XML document that carries the details and the errors itself.
+- The PHP package asks for a receipt under two names, `getReceiptData()` and `getReceiptPdf()`, which send the same request; the port has `receipt_data()` alone.
 - Amounts are `laravel::numeric::Decimal` and dates are `laravel::time::civil::Date`, the framework's own types. Do not port the PHP package's floats and date strings. Amounts are sent as plain digits without trailing zeros, as the PHP package's floats are.
 - Do not port the APIs the PHP package's README lists as deprecated.
 
@@ -42,9 +43,10 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - `src/config.rs`: `SzamlazzhuConfig`, a derived `Section` read from the environment; an application overrides fields in `with_config`.
 - `src/szamlazzhu.rs`: `Szamlazzhu`, the client handlers receive as `Inject<Szamlazzhu>`. It posts a request document as a multipart file through the framework's HTTP client.
 - `src/session.rs`: the szamlazz.hu session id (`JSESSIONID`), kept in the cache under the SHA-256 hash of the API key.
-- `src/response.rs`: `InvoiceResponse` and `InvoiceData`, read from the Számla Agent's answer.
+- `src/response.rs`: `InvoiceResponse`, `InvoiceData`, `ReceiptResponse` and `TaxpayerResponse`, read from the Számla Agent's answer.
 - `src/invoice.rs`, `src/seller.rs`, `src/buyer.rs`, `src/item.rs`, `src/waybill.rs`: the invoice and its parts. Each type writes its own XML element in `write_xml`, next to its fields.
-- `src/reverse_invoice.rs`, `src/payment.rs`, `src/lookup.rs`: the reverse invoice, the payments of an invoice, and what identifies an invoice or a proforma invoice in a query.
+- `src/reverse_invoice.rs`, `src/payment.rs`, `src/lookup.rs`: the reverse invoice, the payments of an invoice, and what identifies an invoice, a proforma invoice or a receipt in a query.
+- `src/receipt.rs`, `src/receipt_item.rs`: the receipt with its items and payments, the reverse receipt, and the email a receipt is sent in.
 - `src/enums.rs`: the fixed value lists (`Currency`, `Language`, `PaymentMethod`, `VatRate`, `InvoiceTemplate`); `Display` gives the text szamlazz.hu receives.
 - `src/request.rs`: the request documents, each with the form field the Számla Agent reads it from.
 - `src/xml.rs`: the XML writer. `src/error.rs`: `Error`, with the SDK's Hungarian messages.
@@ -52,6 +54,7 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - `tests/common/mod.rs`: the host application, the fake answers of szamlazz.hu, and the fixture comparison.
 - `tests/invoice_request.rs`, `tests/invoice_response.rs`, `tests/session.rs`: the client through `client::fake()`: what it sends, what it makes of the answer, and how it keeps the session.
 - `tests/reverse_invoice.rs`, `tests/invoice_payment.rs`, `tests/proforma_deletion.rs`, `tests/invoice_query.rs`: the other invoice requests, each with its fixtures and its answers.
+- `tests/receipt.rs`, `tests/taxpayer.rs`: the receipt requests and the taxpayer query, with their fixtures and their answers.
 - `tests/provider.rs`: a host application built with `for_testing`, exercising the provider through a routed request.
 
 ## Release

@@ -51,6 +51,15 @@ pub enum Error {
     #[error("A válasz XML feldolgozása sikertelen: {0}")]
     ResponseXml(String),
 
+    /// The taxpayer query failed. Its error codes are words, not numbers.
+    #[error("Agent hiba: [{code}], {message}")]
+    TaxpayerQuery {
+        /// The error code of the query, empty when it sent none.
+        code: String,
+        /// The error message of the query.
+        message: String,
+    },
+
     /// The Számla Agent refused the request.
     #[error("Agent hiba: [{}], {message}", .code.map_or_else(String::new, |code| code.to_string()))]
     Agent {
