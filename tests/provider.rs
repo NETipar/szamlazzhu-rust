@@ -92,3 +92,28 @@ async fn the_application_can_replace_the_client() {
         .assert_ok()
         .assert_see(CUSTOM_ENDPOINT);
 }
+
+#[laravel::test]
+#[should_panic(expected = "SZAMLAZZHU_RESPONSE_TYPE")]
+fn a_malformed_setting_stops_the_startup() {
+    configure()
+        .with_env("SZAMLAZZHU_RESPONSE_TYPE", "3")
+        .create();
+}
+
+#[laravel::test]
+fn the_api_key_never_shows_in_debug_output() {
+    let app = configure()
+        .with_env("SZAMLAZZHU_API_KEY", "secret-agent-key")
+        .create();
+
+    let config = format!("{:?}", app.config().section::<SzamlazzhuConfig>());
+    let client = format!(
+        "{:?}",
+        Szamlazzhu::new(app.config().section::<SzamlazzhuConfig>())
+    );
+
+    assert!(config.contains("[REDACTED]"));
+    assert!(!config.contains("secret-agent-key"));
+    assert!(!client.contains("secret-agent-key"));
+}

@@ -15,12 +15,15 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 
 - The PHP package is the reference for behavior and for the wire format. It ports the official szamlazz.hu PHP SDK; this port follows the PHP package at SDK version 2.12.7.
 - The szamlazz.hu XSDs mandate the XML element order: write a request's elements in the order the PHP package's `toXmlArray()` methods and the settings builders in its `Client` emit them.
-- Every request is checked against the XML the PHP package sends. When porting a request, add its scenarios to `tests/fixtures/generate.php`, regenerate the fixtures with `php tests/fixtures/generate.php /path/to/netipar/szamlazzhu`, and build the same documents in tests of the same names. The comparison ignores indentation and the PHP package's CDATA sections, nothing else.
+- Every request is checked against the XML the PHP package sends. A fixture under `tests/fixtures/requests/` is the request the PHP package builds for one document, and the test of the same name sends the same document through the client. The comparison ignores indentation and the PHP package's CDATA sections, nothing else.
+- This repository holds no PHP. The fixtures are made in a checkout of the PHP package, from its own output, and only the XML comes here. Never write or edit a fixture by hand.
+- The fixtures are validated against the XSDs szamlazz.hu publishes by `tests/fixtures/validate.sh`, which CI runs. Make a fixture a complete document where it can be, so it validates. Where the SDK and the published XSD disagree, follow the PHP package, and name the fixture in the script's `skipped` list with the reason.
 - Public API names are English (`payment_method()`), the emitted XML elements keep the Hungarian schema names (`fizmod`). Error messages mirror the SDK's Hungarian messages.
 - Documents and their parts are builders: private fields, a `new()`, and consuming setters named after the field. An invoice's header fields live on `Invoice` itself, and `InvoiceKind` replaces the PHP package's invoice subclasses.
 - Keep the `SZAMLAZZHU_*` environment variable names of the PHP package, so an existing `.env` keeps working.
 - The package only targets Laravel Rust: requests go through the framework's HTTP client, so `client::fake()` intercepts them in tests.
-- Session ids are kept behind a `SessionStore` trait with `cache` and `null` stores only. Do not port the PHP package's `file` and `database` session drivers or its migration: the framework's cache already has database and Redis stores.
+- The session id is kept in the framework's cache, or nowhere with the `null` driver. Do not port the PHP package's `file` and `database` session drivers or its migration: the framework's cache already has database and Redis stores. The environment reads `null` as no value, so the `null` driver is set as `none`.
+- A document's details come from the `szlahu_*` response headers in both response types, as in the PHP package; an XML response only differs in holding the PDF as base64 text.
 - Amounts are `laravel::numeric::Decimal` and dates are `laravel::time::civil::Date`, the framework's own types. Do not port the PHP package's floats and date strings. Amounts are sent as plain digits without trailing zeros, as the PHP package's floats are.
 - Do not port the APIs the PHP package's README lists as deprecated.
 
@@ -37,12 +40,16 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 
 - `src/provider.rs`: `SzamlazzhuServiceProvider` discovers the package's config sections and registers the `Szamlazzhu` singleton.
 - `src/config.rs`: `SzamlazzhuConfig`, a derived `Section` read from the environment; an application overrides fields in `with_config`.
-- `src/szamlazzhu.rs`: `Szamlazzhu`, the client handlers receive as `Inject<Szamlazzhu>`.
+- `src/szamlazzhu.rs`: `Szamlazzhu`, the client handlers receive as `Inject<Szamlazzhu>`. It posts a request document as a multipart file through the framework's HTTP client.
+- `src/session.rs`: the szamlazz.hu session id (`JSESSIONID`), kept in the cache under the SHA-256 hash of the API key.
+- `src/response.rs`: `InvoiceResponse`, read from the Számla Agent's answer.
 - `src/invoice.rs`, `src/seller.rs`, `src/buyer.rs`, `src/item.rs`, `src/waybill.rs`: the invoice and its parts. Each type writes its own XML element in `write_xml`, next to its fields.
 - `src/enums.rs`: the fixed value lists (`Currency`, `Language`, `PaymentMethod`, `VatRate`, `InvoiceTemplate`); `Display` gives the text szamlazz.hu receives.
-- `src/request.rs`: the request documents, starting with `xmlszamla`; `src/request/tests.rs` compares them with the fixtures. The module is crate-private until the client sends the requests.
-- `src/xml.rs`: the XML writer. `src/error.rs`: what stops a request from being built.
-- `tests/fixtures/`: `generate.php` and the request XML it takes from the PHP package.
+- `src/request.rs`: the request documents, starting with `xmlszamla`.
+- `src/xml.rs`: the XML writer. `src/error.rs`: `Error`, with the SDK's Hungarian messages.
+- `tests/fixtures/requests/`: the request XML of the PHP package, one file per document; `tests/fixtures/validate.sh` checks them against the published XSDs.
+- `tests/common/mod.rs`: the host application, the fake answers of szamlazz.hu, and the fixture comparison.
+- `tests/invoice_request.rs`, `tests/invoice_response.rs`, `tests/session.rs`: the client through `client::fake()`: what it sends, what it makes of the answer, and how it keeps the session.
 - `tests/provider.rs`: a host application built with `for_testing`, exercising the provider through a routed request.
 
 ## Release

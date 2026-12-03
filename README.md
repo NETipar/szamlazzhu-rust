@@ -3,7 +3,7 @@
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
 > [!WARNING]
-> The port is under development. The crate is not on crates.io yet, and this version registers the configuration and the client and builds invoices, without any API call.
+> The port is under development, and the crate is not on crates.io yet. This version creates invoices and the documents szamlazz.hu creates like one; the other requests of the Számla Agent are not ported yet.
 
 ## Installation
 
@@ -36,7 +36,17 @@ let app = Application::configure()
 
 The provider reads its settings from the environment:
 
+- `SZAMLAZZHU_API_KEY`: the Számla Agent key of your szamlazz.hu account.
 - `SZAMLAZZHU_API_URL`: the address of the Számla Agent endpoint. Defaults to `https://www.szamlazz.hu/szamla/`.
+- `SZAMLAZZHU_DOWNLOAD_PDF`: whether szamlazz.hu sends the PDF of a document it creates. Defaults to `true`.
+- `SZAMLAZZHU_RESPONSE_TYPE`: `1` for a text response, `2` for an XML response. Defaults to `1`.
+- `SZAMLAZZHU_TIMEOUT`: how many seconds to wait for an answer. Defaults to `30`.
+- `SZAMLAZZHU_CONNECT_TIMEOUT`: how many seconds to wait for the connection. Defaults to `0`, which keeps the HTTP client's own limit.
+- `SZAMLAZZHU_AGGREGATOR`: the name of the aggregator the requests come through. Empty by default.
+- `SZAMLAZZHU_SESSION_DRIVER`: where the szamlazz.hu session id is kept between requests: `cache`, or `none` to keep no session. Defaults to `cache`.
+- `SZAMLAZZHU_SESSION_CACHE_STORE`: the cache store that keeps the session id. Defaults to the application's default store.
+
+The names are those of the PHP package, so its `.env` settings carry over. The session lives in the application's [cache](https://laravel.com/rust/docs/cache), which has database and Redis stores of its own, so the PHP package's `file` and `database` session drivers are not there. Write the PHP package's `null` driver as `none`: the environment reads `null` as no value.
 
 Your application may override a setting in `with_config`, which runs after the provider has read the environment:
 
@@ -61,15 +71,33 @@ let app = Application::configure()
 
 ## Usage
 
-Inject the client into a handler:
+Inject the client into a handler, and create a document with it:
 
 ```rust
 use laravel::container::Inject;
-use netipar_szamlazzhu::Szamlazzhu;
+use netipar_szamlazzhu::{Invoice, Szamlazzhu};
 
-pub async fn endpoint(szamlazzhu: Inject<Szamlazzhu>) -> String {
-    szamlazzhu.api_url().to_owned()
+pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
+    let invoice = Invoice::new();
+    let created = szamlazzhu.generate_invoice(&invoice).await?;
+
+    Ok(created.invoice_number().unwrap_or_default().to_owned())
 }
+```
+
+`generate_invoice` returns an `InvoiceResponse` with the document's number, its identifier at szamlazz.hu, its totals, and its PDF as bytes when `SZAMLAZZHU_DOWNLOAD_PDF` is on. When szamlazz.hu created the invoice but could not email it to the buyer, `notification_failed()` tells so.
+
+A request szamlazz.hu refuses fails with `Error::Agent`, which holds the Számla Agent's error code and message. The error messages are in Hungarian, as in the szamlazz.hu SDK:
+
+```rust
+use netipar_szamlazzhu::Error;
+
+let error = Error::Agent {
+    code: Some(57),
+    message: "Hiányzó adat".to_owned(),
+};
+
+assert_eq!(error.to_string(), "Agent hiba: [57], Hiányzó adat");
 ```
 
 ### Building an invoice
@@ -120,7 +148,32 @@ let invoice = Invoice::new()
 
 The other documents szamlazz.hu creates like an invoice start from their own constructor: `Invoice::prepayment()`, `Invoice::final_invoice()`, `Invoice::corrective()`, `Invoice::proforma()` and `Invoice::delivery_note()`.
 
-The client cannot send a document yet.
+Pass any of them to `generate_invoice`.
+
+### Faking szamlazz.hu in your tests
+
+The requests go through Laravel's [HTTP client](https://laravel.com/rust/docs/http-client), so `client::fake()` answers them in your application's tests. A created invoice comes back with its number in the `szlahu_szamlaszam` header and its PDF as the body:
+
+```rust
+use laravel::http::client;
+use laravel::testing::prelude::*;
+
+# async fn example(app: Application) {
+let http = client::fake().with(
+    "www.szamlazz.hu/*",
+    client::response()
+        .header("szlahu_szamlaszam", "E-TESZT-2026-001")
+        .header("content-type", "application/pdf")
+        .body("%PDF-1.4"),
+);
+
+app.post("/invoices").await.assert_ok();
+
+http.assert_sent(|request| {
+    request.has_file("action-xmlagentxmlfile", "action-xmlagentxmlfile.xml")
+});
+# }
+```
 
 ## Testing
 

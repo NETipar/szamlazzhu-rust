@@ -7,23 +7,22 @@ mod error;
 mod invoice;
 mod item;
 mod provider;
-// The client sends the requests from the next step of the port; until then only tests build them.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the client does not send the requests yet")
-)]
 mod request;
+mod response;
 mod seller;
+mod session;
 mod szamlazzhu;
 mod waybill;
 mod xml;
 
 pub use buyer::{Buyer, BuyerLedger};
-pub use config::SzamlazzhuConfig;
+pub use config::{ResponseType, SessionDriver, SzamlazzhuConfig};
 pub use enums::{Currency, InvoiceTemplate, Language, PaymentMethod, VatRate};
+pub use error::Error;
 pub use invoice::{Invoice, InvoiceKind};
 pub use item::{InvoiceItem, InvoiceItemLedger};
 pub use provider::SzamlazzhuServiceProvider;
+pub use response::InvoiceResponse;
 pub use seller::Seller;
 pub use szamlazzhu::Szamlazzhu;
 pub use waybill::{MplWaybill, PppWaybill, SprinterWaybill, TransoflexWaybill, Waybill};

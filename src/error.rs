@@ -1,6 +1,11 @@
-/// What stops a request from being built. The messages mirror the szamlazz.hu SDK's.
+use std::error::Error as StdError;
+
+use laravel::http::client;
+
+/// What stops a document from being created. The messages mirror the szamlazz.hu SDK's.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
+#[non_exhaustive]
+pub enum Error {
     /// A delivery note or a corrective invoice asks for the simplified invoice image.
     #[error(
         "Egyszerűsített számlaképet szállítólevél és helyesbítő számla esetén nem lehet használni"
@@ -13,4 +18,43 @@ pub(crate) enum Error {
         /// The element whose value holds the character.
         element: String,
     },
+
+    /// The request did not reach szamlazz.hu, or no answer arrived in time.
+    #[error("Sikertelen kapcsolódás - {0}")]
+    Connection(#[source] client::Error),
+
+    /// The session id could not be read from or written to the cache.
+    #[error("A munkamenet-azonosító tárolása sikertelen: {0}")]
+    SessionStore(#[source] Box<dyn StdError + Send + Sync>),
+
+    /// szamlazz.hu is under maintenance.
+    #[error("Az oldal jelenleg karbantartás alatt áll. Kérjük, látogass vissza pár perc múlva.")]
+    SystemDown,
+
+    /// The response has no body.
+    #[error("A Számla Agent válaszában nincs tartalom!")]
+    EmptyResponse,
+
+    /// The response does not come from the Számla Agent: it has none of its headers.
+    #[error("Érvénytelen válasz!")]
+    InvalidResponse,
+
+    /// The XML body of the response cannot be read.
+    #[error("A válasz XML feldolgozása sikertelen: {0}")]
+    ResponseXml(String),
+
+    /// The Számla Agent refused the request.
+    #[error("Agent hiba: [{}], {message}", .code.map_or_else(String::new, |code| code.to_string()))]
+    Agent {
+        /// The Számla Agent's error code, when it sent a numeric one.
+        code: Option<i32>,
+        /// The Számla Agent's error message.
+        message: String,
+    },
+}
+
+impl Error {
+    pub(crate) fn session_store(error: laravel::Error) -> Self {
+        Self::SessionStore(error.into())
+    }
 }

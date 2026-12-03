@@ -38,6 +38,3 @@ pub(crate) fn invoice_xml(
         invoice.write_xml(xml);
     })
 }
-
-#[cfg(test)]
-mod tests;
