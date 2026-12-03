@@ -86,6 +86,43 @@ pub fn request_xml(request: &Request, field: &str) -> String {
     String::from_utf8(file.contents().to_vec()).expect("the request document is UTF-8")
 }
 
+/// The request document of the only request sent, read from the given form field.
+#[track_caller]
+pub fn sent_xml(http: &HttpFake, field: &str) -> String {
+    request_xml(&sent_request(http), field)
+}
+
+/// Asserts that the only request sent carries, in the given form field, the request the PHP
+/// package sends for the document of the given name.
+#[track_caller]
+pub fn assert_sent_as(http: &HttpFake, field: &str, name: &str) {
+    assert_same_xml(&sent_xml(http, field), &fixture(name));
+}
+
+/// An XML answer with the given body, as the Számla Agent sends for a query.
+pub fn xml_answer(body: &str) -> FakeResponse {
+    client::response()
+        .header("szlahu_szamlaszam", "E-TESZT-2026-001")
+        .header("content-type", "application/xml")
+        .body(body.to_owned())
+}
+
+/// The answer of a refused request: the error in the headers, with a text body.
+pub fn refused() -> FakeResponse {
+    client::response()
+        .header("szlahu_error_code", "57")
+        .header("szlahu_error", "Hi%C3%A1nyz%C3%B3+adat")
+        .body("xmlagentresponse=ERROR")
+}
+
+/// Asserts that a request failed with the error of [`refused`].
+#[track_caller]
+pub fn assert_refused<T: std::fmt::Debug>(result: Result<T, netipar_szamlazzhu::Error>) {
+    let error = result.expect_err("the request is refused");
+
+    assert_eq!(error.to_string(), "Agent hiba: [57], Hiányzó adat");
+}
+
 /// The XML the PHP package sends for the document of the given name.
 #[track_caller]
 pub fn fixture(name: &str) -> String {

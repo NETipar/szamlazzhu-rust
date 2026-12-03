@@ -16,7 +16,7 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - The PHP package is the reference for behavior and for the wire format. It ports the official szamlazz.hu PHP SDK; this port follows the PHP package at SDK version 2.12.7.
 - The szamlazz.hu XSDs mandate the XML element order: write a request's elements in the order the PHP package's `toXmlArray()` methods and the settings builders in its `Client` emit them.
 - Every request is checked against the XML the PHP package sends. A fixture under `tests/fixtures/requests/` is the request the PHP package builds for one document, and the test of the same name sends the same document through the client. The comparison ignores indentation and the PHP package's CDATA sections, nothing else.
-- This repository holds no PHP. The fixtures are made in a checkout of the PHP package, from its own output, and only the XML comes here. Never write or edit a fixture by hand.
+- This repository holds no PHP. The fixtures are made in a checkout of the PHP package by its workbench command, `vendor/bin/testbench szamlazzhu:export-request-xml <this repository>/tests/fixtures/requests` (then `composer dump-autoload` there), and only the XML comes here. When a request has no reference document yet, add one to that command first, in the PHP package's own terms: it is a general tool there, not this port's. Never write or edit a fixture by hand.
 - The fixtures are validated against the XSDs szamlazz.hu publishes by `tests/fixtures/validate.sh`, which CI runs. Make a fixture a complete document where it can be, so it validates. Where the SDK and the published XSD disagree, follow the PHP package, and name the fixture in the script's `skipped` list with the reason.
 - Public API names are English (`payment_method()`), the emitted XML elements keep the Hungarian schema names (`fizmod`). Error messages mirror the SDK's Hungarian messages.
 - Documents and their parts are builders: private fields, a `new()`, and consuming setters named after the field. An invoice's header fields live on `Invoice` itself, and `InvoiceKind` replaces the PHP package's invoice subclasses.
@@ -42,14 +42,16 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - `src/config.rs`: `SzamlazzhuConfig`, a derived `Section` read from the environment; an application overrides fields in `with_config`.
 - `src/szamlazzhu.rs`: `Szamlazzhu`, the client handlers receive as `Inject<Szamlazzhu>`. It posts a request document as a multipart file through the framework's HTTP client.
 - `src/session.rs`: the szamlazz.hu session id (`JSESSIONID`), kept in the cache under the SHA-256 hash of the API key.
-- `src/response.rs`: `InvoiceResponse`, read from the Számla Agent's answer.
+- `src/response.rs`: `InvoiceResponse` and `InvoiceData`, read from the Számla Agent's answer.
 - `src/invoice.rs`, `src/seller.rs`, `src/buyer.rs`, `src/item.rs`, `src/waybill.rs`: the invoice and its parts. Each type writes its own XML element in `write_xml`, next to its fields.
+- `src/reverse_invoice.rs`, `src/payment.rs`, `src/lookup.rs`: the reverse invoice, the payments of an invoice, and what identifies an invoice or a proforma invoice in a query.
 - `src/enums.rs`: the fixed value lists (`Currency`, `Language`, `PaymentMethod`, `VatRate`, `InvoiceTemplate`); `Display` gives the text szamlazz.hu receives.
-- `src/request.rs`: the request documents, starting with `xmlszamla`.
+- `src/request.rs`: the request documents, each with the form field the Számla Agent reads it from.
 - `src/xml.rs`: the XML writer. `src/error.rs`: `Error`, with the SDK's Hungarian messages.
 - `tests/fixtures/requests/`: the request XML of the PHP package, one file per document; `tests/fixtures/validate.sh` checks them against the published XSDs.
 - `tests/common/mod.rs`: the host application, the fake answers of szamlazz.hu, and the fixture comparison.
 - `tests/invoice_request.rs`, `tests/invoice_response.rs`, `tests/session.rs`: the client through `client::fake()`: what it sends, what it makes of the answer, and how it keeps the session.
+- `tests/reverse_invoice.rs`, `tests/invoice_payment.rs`, `tests/proforma_deletion.rs`, `tests/invoice_query.rs`: the other invoice requests, each with its fixtures and its answers.
 - `tests/provider.rs`: a host application built with `for_testing`, exercising the provider through a routed request.
 
 ## Release

@@ -3,7 +3,7 @@
 [Szamlazz.hu](https://www.szamlazz.hu) invoicing API integration for [Laravel Rust](https://github.com/laravel/rust) applications. It is the Rust port of [`netipar/szamlazzhu`](https://github.com/NETipar/szamlazzhu), the Laravel PHP package.
 
 > [!WARNING]
-> The port is under development, and the crate is not on crates.io yet. This version creates invoices and the documents szamlazz.hu creates like one; the other requests of the Számla Agent are not ported yet.
+> The port is under development, and the crate is not on crates.io yet. This version creates and reverses invoices, records payments, deletes proforma invoices and queries invoices; receipts and the taxpayer query are not ported yet.
 
 ## Installation
 
@@ -149,6 +149,59 @@ let invoice = Invoice::new()
 The other documents szamlazz.hu creates like an invoice start from their own constructor: `Invoice::prepayment()`, `Invoice::final_invoice()`, `Invoice::corrective()`, `Invoice::proforma()` and `Invoice::delivery_note()`.
 
 Pass any of them to `generate_invoice`.
+
+### Reversing an invoice, recording payments, deleting a proforma invoice
+
+A reverse invoice names the invoice it reverses, a payment names the invoice it is recorded on, and a proforma invoice is deleted by its number or by its order number:
+
+```rust
+use laravel::container::Inject;
+use laravel::time::civil::date;
+use netipar_szamlazzhu::{
+    InvoiceCreditNote, InvoicePayment, PaymentMethod, ProformaLookup, ReverseInvoice, Szamlazzhu,
+};
+
+pub async fn settle(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
+    let reversed = szamlazzhu
+        .generate_reverse_invoice(&ReverseInvoice::new("E-TESZT-2026-001"))
+        .await?;
+
+    let payment = InvoicePayment::new("E-TESZT-2026-002").credit_note(
+        InvoiceCreditNote::new(date(2026, 2, 10), 12700).payment_method(PaymentMethod::Cash),
+    );
+
+    szamlazzhu.pay_invoice(&payment).await?;
+
+    szamlazzhu
+        .delete_proforma(&ProformaLookup::number("D-TESZT-1"))
+        .await?;
+
+    Ok(reversed.invoice_number().unwrap_or_default().to_owned())
+}
+```
+
+A payment request takes up to five credit notes. They are added to the payments szamlazz.hu already holds for the invoice; `additive(false)` makes them replace those.
+
+### Querying an invoice
+
+Look an invoice up by its number, by its order number, or by its external identifier. `invoice_data` returns the XML szamlazz.hu describes the invoice in, with the PDF when you ask for it, and `invoice_pdf` returns the PDF alone:
+
+```rust
+use laravel::container::Inject;
+use netipar_szamlazzhu::{InvoiceLookup, Szamlazzhu};
+
+pub async fn show(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<(String, Vec<u8>)> {
+    let invoice = InvoiceLookup::number("E-TESZT-2026-001");
+
+    let data = szamlazzhu.invoice_data(&invoice, false).await?;
+    let document = szamlazzhu.invoice_pdf(&invoice).await?;
+
+    Ok((
+        data.xml().to_owned(),
+        document.pdf().unwrap_or_default().to_vec(),
+    ))
+}
+```
 
 ### Faking szamlazz.hu in your tests
 
