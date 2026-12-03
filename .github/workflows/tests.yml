@@ -109,3 +109,20 @@ jobs:
 
       - name: Audit dependencies
         run: cargo audit
+
+  fixtures:
+    runs-on: ubuntu-latest
+
+    name: request fixtures - published XSDs
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install xmllint
+        run: sudo apt-get update && sudo apt-get install --yes libxml2-utils
+
+      # The tests compare the port's requests with these fixtures; this checks the fixtures
+      # themselves against the schemas szamlazz.hu publishes.
+      - name: Validate the request fixtures
+        run: tests/fixtures/validate.sh

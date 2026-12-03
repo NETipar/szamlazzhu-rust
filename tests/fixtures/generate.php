@@ -100,6 +100,27 @@ function simpleBuyer(): Buyer
     );
 }
 
+/**
+ * Fills in every part the agent XSD requires, so that the document validates against it.
+ *
+ * @template T of Invoice
+ *
+ * @param  T  $invoice
+ * @return T
+ */
+function complete(Invoice $invoice): Invoice
+{
+    $invoice->header
+        ->setIssueDate('2026-02-09')
+        ->setFulfillment('2026-02-09')
+        ->setPaymentDue('2026-02-17')
+        ->setPaymentMethod(PaymentMethod::BankTransfer)
+        ->setCurrency(Currency::HUF)
+        ->setLanguage(Language::Hungarian);
+
+    return $invoice->setSeller(new Seller)->setBuyer(simpleBuyer())->addItem(simpleItem());
+}
+
 /** @return array<string, array{RequestType, Document, array<string, mixed>}> */
 function scenarios(): array
 {
@@ -213,45 +234,33 @@ function scenarios(): array
     $empty->setSeller(new Seller)->setBuyer(new Buyer)->addItem(new InvoiceItem);
     $scenarios['invoice_empty_parts'] = [RequestType::GenerateInvoice, $empty, []];
 
-    $prePayment = new PrePaymentInvoice;
-    $prePayment->header->setIssueDate('2026-02-09')->setOrderNumber('ORDER-1');
-    $prePayment->setBuyer(simpleBuyer())->addItem(simpleItem());
+    $prePayment = complete(new PrePaymentInvoice);
+    $prePayment->header->setOrderNumber('ORDER-1');
     $scenarios['prepayment_invoice'] = [RequestType::GeneratePrePaymentInvoice, $prePayment, []];
 
-    $final = new FinalInvoice;
-    $final->header
-        ->setIssueDate('2026-02-09')
-        ->setOrderNumber('ORDER-1')
-        ->setPrePaymentInvoiceNumber('E-TESZT-2026-1');
-    $final->setBuyer(simpleBuyer())->addItem(simpleItem());
+    $final = complete(new FinalInvoice);
+    $final->header->setOrderNumber('ORDER-1')->setPrePaymentInvoiceNumber('E-TESZT-2026-1');
     $scenarios['final_invoice'] = [RequestType::GenerateFinalInvoice, $final, []];
 
-    $corrective = new CorrectiveInvoice;
-    $corrective->header->setIssueDate('2026-02-09')->setCorrectivedNumber('E-TESZT-2026-2');
-    $corrective->setBuyer(simpleBuyer())->addItem(simpleItem());
+    $corrective = complete(new CorrectiveInvoice);
+    $corrective->header->setCorrectivedNumber('E-TESZT-2026-2');
     $scenarios['corrective_invoice'] = [RequestType::GenerateCorrectiveInvoice, $corrective, []];
 
-    $proforma = new Proforma;
-    $proforma->header->setIssueDate('2026-02-09')->setPaymentDue('2026-02-17');
-    $proforma->setBuyer(simpleBuyer())->addItem(simpleItem());
-    $scenarios['proforma'] = [RequestType::GenerateProforma, $proforma, []];
+    $scenarios['proforma'] = [RequestType::GenerateProforma, complete(new Proforma), []];
 
-    $deliveryNote = new DeliveryNote;
-    $deliveryNote->header->setIssueDate('2026-02-09');
-    $deliveryNote->setBuyer(simpleBuyer())->addItem(simpleItem());
-    $scenarios['delivery_note'] = [RequestType::GenerateDeliveryNote, $deliveryNote, []];
+    $scenarios['delivery_note'] = [RequestType::GenerateDeliveryNote, complete(new DeliveryNote), []];
 
     $mpl = new MplWaybill('Budapest', '1234567890', 'Törékeny');
     $mpl->buyerCode = 'VEVO-1';
     $mpl->weight = '2.5';
     $mpl->service = 'K-TEL';
     $mpl->insuredValue = 1500.5;
-    $scenarios['invoice_waybill_mpl'] = [RequestType::GenerateInvoice, (new Invoice)->setWaybill($mpl), []];
+    $scenarios['invoice_waybill_mpl'] = [RequestType::GenerateInvoice, complete(new Invoice)->setWaybill($mpl), []];
 
     $ppp = new PppWaybill('Szeged', '2345678901', 'Csomagpont');
     $ppp->barcodePrefix = 'PPP';
     $ppp->barcodePostfix = '001';
-    $scenarios['invoice_waybill_ppp'] = [RequestType::GenerateInvoice, (new Invoice)->setWaybill($ppp), []];
+    $scenarios['invoice_waybill_ppp'] = [RequestType::GenerateInvoice, complete(new Invoice)->setWaybill($ppp), []];
 
     $sprinter = new SprinterWaybill('Debrecen', '3456789012', 'Reggel');
     $sprinter->id = 'SPR-1';
@@ -260,7 +269,7 @@ function scenarios(): array
     $sprinter->packetNumber = 2;
     $sprinter->barcodePostfix = '002';
     $sprinter->shippingTime = '1 nap';
-    $scenarios['invoice_waybill_sprinter'] = [RequestType::GenerateInvoice, (new Invoice)->setWaybill($sprinter), []];
+    $scenarios['invoice_waybill_sprinter'] = [RequestType::GenerateInvoice, complete(new Invoice)->setWaybill($sprinter), []];
 
     $transoflex = new TransoflexWaybill('Győr', '4567890123', 'Raklap');
     $transoflex->id = 'TOF-1';
@@ -269,9 +278,9 @@ function scenarios(): array
     $transoflex->countryCode = 'HU';
     $transoflex->zip = '9000';
     $transoflex->service = 'EXPRESS';
-    $scenarios['invoice_waybill_transoflex'] = [RequestType::GenerateInvoice, (new Invoice)->setWaybill($transoflex), []];
+    $scenarios['invoice_waybill_transoflex'] = [RequestType::GenerateInvoice, complete(new Invoice)->setWaybill($transoflex), []];
 
-    $scenarios['invoice_waybill_empty'] = [RequestType::GenerateInvoice, (new Invoice)->setWaybill(new PppWaybill), []];
+    $scenarios['invoice_waybill_empty'] = [RequestType::GenerateInvoice, complete(new Invoice)->setWaybill(new PppWaybill), []];
 
     return $scenarios;
 }

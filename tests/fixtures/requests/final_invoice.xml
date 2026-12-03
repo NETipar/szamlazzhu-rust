@@ -10,11 +10,17 @@
   </beallitasok>
   <fejlec>
     <keltDatum><![CDATA[2026-02-09]]></keltDatum>
+    <teljesitesDatum><![CDATA[2026-02-09]]></teljesitesDatum>
+    <fizetesiHataridoDatum><![CDATA[2026-02-17]]></fizetesiHataridoDatum>
+    <fizmod><![CDATA[átutalás]]></fizmod>
+    <penznem><![CDATA[HUF]]></penznem>
+    <szamlaNyelve><![CDATA[hu]]></szamlaNyelve>
     <rendelesSzam><![CDATA[ORDER-1]]></rendelesSzam>
     <vegszamla><![CDATA[true]]></vegszamla>
     <elolegSzamlaszam><![CDATA[E-TESZT-2026-1]]></elolegSzamlaszam>
     <eusAfa><![CDATA[false]]></eusAfa>
   </fejlec>
+  <elado/>
   <vevo>
     <nev><![CDATA[Vevő Kft.]]></nev>
     <orszag/>
