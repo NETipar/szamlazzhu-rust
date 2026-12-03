@@ -1,0 +1,111 @@
+name: tests
+
+on:
+  push:
+    branches:
+      - main
+      - '*.x'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Cargo caps lints for dependencies, so these only fail the build on the package's own warnings.
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      # Let both lanes report, so a break shows whether it is platform-specific.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    name: stable - ${{ matrix.os }}
+
+    env:
+      # rust-toolchain.toml would otherwise pick the toolchain; name it here so every job is explicit.
+      RUSTUP_TOOLCHAIN: stable
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test Suite
+        run: cargo test --locked --all-targets
+
+      - name: Doctests
+        run: cargo test --locked --doc
+
+      - name: Documentation
+        run: cargo doc --locked --no-deps
+
+      - name: Package contents
+        run: cargo package --locked --list
+
+  msrv:
+    runs-on: ubuntu-latest
+
+    name: MSRV 1.99.0 - ubuntu-latest
+
+    env:
+      # Without this, rust-toolchain.toml would run the job on stable instead of the MSRV.
+      RUSTUP_TOOLCHAIN: 1.99.0
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.0
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Test Suite
+        run: cargo test --locked --all-targets
+
+      - name: Doctests
+        run: cargo test --locked --doc
+
+  audit:
+    runs-on: ubuntu-latest
+
+    name: security audit
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-audit
+
+      - name: Audit dependencies
+        run: cargo audit
