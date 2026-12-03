@@ -23,6 +23,7 @@ pub struct InvoiceResponse {
     gross_total: Option<Decimal>,
     receivables: Option<Decimal>,
     pdf: Option<Vec<u8>>,
+    stored_pdf: Option<String>,
     notification_failed: bool,
 }
 
@@ -69,10 +70,22 @@ impl InvoiceResponse {
         self.pdf.as_deref()
     }
 
+    /// The path of the PDF on the storage disk, when the client stored it there.
+    #[must_use]
+    pub fn stored_pdf(&self) -> Option<&str> {
+        self.stored_pdf.as_deref()
+    }
+
     /// Whether szamlazz.hu created the document but could not email it to the buyer.
     #[must_use]
     pub fn notification_failed(&self) -> bool {
         self.notification_failed
+    }
+
+    /// The answer with the path its PDF was stored at.
+    pub(crate) fn stored_at(mut self, path: Option<String>) -> Self {
+        self.stored_pdf = path;
+        self
     }
 
     /// Reads the answer to an invoice request. The details come from the `szlahu_*` response
@@ -112,6 +125,7 @@ impl InvoiceResponse {
             gross_total: amount(response, "szlahu_bruttovegosszeg"),
             receivables: amount(response, "szlahu_kintlevoseg"),
             pdf: pdf.filter(|_| download_pdf),
+            stored_pdf: None,
             notification_failed,
         })
     }
@@ -128,6 +142,7 @@ impl fmt::Debug for InvoiceResponse {
             .field("gross_total", &self.gross_total)
             .field("receivables", &self.receivables)
             .field("pdf_bytes", &self.pdf.as_ref().map(Vec::len))
+            .field("stored_pdf", &self.stored_pdf)
             .field("notification_failed", &self.notification_failed)
             .finish()
     }
@@ -136,11 +151,19 @@ impl fmt::Debug for InvoiceResponse {
 /// The data of an invoice, as szamlazz.hu describes it.
 #[derive(Clone)]
 pub struct InvoiceData {
+    invoice_number: Option<String>,
     xml: String,
     pdf: Option<Vec<u8>>,
+    stored_pdf: Option<String>,
 }
 
 impl InvoiceData {
+    /// The number of the invoice.
+    #[must_use]
+    pub fn invoice_number(&self) -> Option<&str> {
+        self.invoice_number.as_deref()
+    }
+
     /// The XML document that holds the invoice's data.
     #[must_use]
     pub fn xml(&self) -> &str {
@@ -153,6 +176,18 @@ impl InvoiceData {
         self.pdf.as_deref()
     }
 
+    /// The path of the PDF on the storage disk, when the client stored it there.
+    #[must_use]
+    pub fn stored_pdf(&self) -> Option<&str> {
+        self.stored_pdf.as_deref()
+    }
+
+    /// The answer with the path its PDF was stored at.
+    pub(crate) fn stored_at(mut self, path: Option<String>) -> Self {
+        self.stored_pdf = path;
+        self
+    }
+
     /// Reads the answer to an invoice data query, which is always an XML response.
     pub(crate) fn parse(response: &Response, with_pdf: bool) -> Result<Self, Error> {
         check_answered(response)?;
@@ -163,8 +198,10 @@ impl InvoiceData {
         check_accepted(response, None)?;
 
         Ok(Self {
+            invoice_number: header(response, "szlahu_szamlaszam"),
             xml,
             pdf: pdf.filter(|_| with_pdf),
+            stored_pdf: None,
         })
     }
 }
@@ -173,8 +210,10 @@ impl fmt::Debug for InvoiceData {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("InvoiceData")
+            .field("invoice_number", &self.invoice_number)
             .field("xml_bytes", &self.xml.len())
             .field("pdf_bytes", &self.pdf.as_ref().map(Vec::len))
+            .field("stored_pdf", &self.stored_pdf)
             .finish()
     }
 }
@@ -192,6 +231,7 @@ pub struct ReceiptResponse {
     currency: Option<String>,
     test: bool,
     pdf: Option<Vec<u8>>,
+    stored_pdf: Option<String>,
     xml: String,
 }
 
@@ -256,6 +296,18 @@ impl ReceiptResponse {
         self.pdf.as_deref()
     }
 
+    /// The path of the PDF on the storage disk, when the client stored it there.
+    #[must_use]
+    pub fn stored_pdf(&self) -> Option<&str> {
+        self.stored_pdf.as_deref()
+    }
+
+    /// The answer with the path its PDF was stored at.
+    pub(crate) fn stored_at(mut self, path: Option<String>) -> Self {
+        self.stored_pdf = path;
+        self
+    }
+
     /// The XML document of the answer, which also holds the receipt's items, totals and
     /// payments.
     #[must_use]
@@ -303,6 +355,7 @@ impl ReceiptResponse {
             currency: text("penznem"),
             test: text("teszt").as_deref() == Some("true"),
             pdf,
+            stored_pdf: None,
             xml,
         })
     }
@@ -322,6 +375,7 @@ impl fmt::Debug for ReceiptResponse {
             .field("currency", &self.currency)
             .field("test", &self.test)
             .field("pdf_bytes", &self.pdf.as_ref().map(Vec::len))
+            .field("stored_pdf", &self.stored_pdf)
             .field("xml_bytes", &self.xml.len())
             .finish()
     }

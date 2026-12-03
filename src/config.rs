@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -40,6 +41,27 @@ pub struct SzamlazzhuConfig {
     #[env("SZAMLAZZHU_AGGREGATOR")]
     pub aggregator: String,
 
+    /// The storage disk that keeps the stored PDFs and answers. Without a name, it is the
+    /// default disk.
+    #[env("SZAMLAZZHU_STORAGE_DISK")]
+    pub storage_disk: Option<String>,
+
+    /// The directory of the stored PDFs on the storage disk.
+    #[section(default = "szamlazzhu/pdf")]
+    pub storage_pdf_path: String,
+
+    /// The directory of the stored answers on the storage disk.
+    #[section(default = "szamlazzhu/xml")]
+    pub storage_xml_path: String,
+
+    /// Whether the client stores the PDF of a document szamlazz.hu sends.
+    #[env("SZAMLAZZHU_SAVE_PDF", default = true)]
+    pub save_pdf: bool,
+
+    /// Whether the client stores every answer of the Számla Agent as an XML file.
+    #[env("SZAMLAZZHU_SAVE_RESPONSE_XML", default = false)]
+    pub save_response_xml: bool,
+
     /// Where the szamlazz.hu session id is kept between requests.
     #[env("SZAMLAZZHU_SESSION_DRIVER", default = SessionDriver::Cache)]
     pub session_driver: SessionDriver,
@@ -55,6 +77,11 @@ pub struct SzamlazzhuConfig {
     /// How long the session id is kept.
     #[section(default = ExactDuration::from(Duration::from_secs(3600)))]
     pub session_ttl: ExactDuration,
+
+    /// A PEM file of the certificate authorities the client trusts when it connects to
+    /// szamlazz.hu, in place of the built-in ones.
+    #[env("SZAMLAZZHU_CERT_PATH")]
+    pub certification_path: Option<PathBuf>,
 }
 
 impl fmt::Debug for SzamlazzhuConfig {
@@ -68,10 +95,16 @@ impl fmt::Debug for SzamlazzhuConfig {
             .field("timeout", &self.timeout)
             .field("connect_timeout", &self.connect_timeout)
             .field("aggregator", &self.aggregator)
+            .field("storage_disk", &self.storage_disk)
+            .field("storage_pdf_path", &self.storage_pdf_path)
+            .field("storage_xml_path", &self.storage_xml_path)
+            .field("save_pdf", &self.save_pdf)
+            .field("save_response_xml", &self.save_response_xml)
             .field("session_driver", &self.session_driver)
             .field("session_cache_store", &self.session_cache_store)
             .field("session_cache_prefix", &self.session_cache_prefix)
             .field("session_ttl", &self.session_ttl)
+            .field("certification_path", &self.certification_path)
             .finish()
     }
 }

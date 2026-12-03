@@ -25,6 +25,12 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - The session id is kept in the framework's cache, or nowhere with the `null` driver. Do not port the PHP package's `file` and `database` session drivers or its migration: the framework's cache already has database and Redis stores. The environment reads `null` as no value, so the `null` driver is set as `none`.
 - An invoice's details come from the `szlahu_*` response headers in both response types, as in the PHP package; an XML response only differs in holding the PDF as base64 text. A receipt request and the taxpayer query are answered with an XML document that carries the details and the errors itself.
 - The PHP package asks for a receipt under two names, `getReceiptData()` and `getReceiptPdf()`, which send the same request; the port has `receipt_data()` alone.
+- The stored PDFs and answers go to a disk of the framework's storage. A file that cannot be stored never fails the request: the document exists at szamlazz.hu by then, so the client logs the failure and the answer's `stored_pdf()` is `None`. A stored answer never holds the `Set-Cookie` headers, which carry the session id.
+- Do not port `SZAMLAZZHU_SAVE_REQUEST_XML`: a request holds the API key, and the PHP package's setting does nothing either. Do not port `SZAMLAZZHU_LOG_CHANNEL`: the framework routes log lines by target and level.
+- The client logs through `tracing` under the crate's own target. Never log the API key, the session id, a request document or an answer's body.
+- An attachment is the framework's `client::Attachment`, sent as `attachfile1` to `attachfile5` with `generate_invoice` alone.
+- `Szamlazzhu::new` stays infallible, so `services.instance(Szamlazzhu::new(config))` keeps its type. What can go wrong with the settings at that point, such as an unreadable certificate file, fails every request instead. The injected client is shared, so a method that changes it, such as `with_header`, returns a copy.
+- The certificate file takes the place of the built-in authorities, as a CA bundle does in the PHP package.
 - Amounts are `laravel::numeric::Decimal` and dates are `laravel::time::civil::Date`, the framework's own types. Do not port the PHP package's floats and date strings. Amounts are sent as plain digits without trailing zeros, as the PHP package's floats are.
 - Do not port the APIs the PHP package's README lists as deprecated.
 
@@ -41,8 +47,9 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 
 - `src/provider.rs`: `SzamlazzhuServiceProvider` discovers the package's config sections and registers the `Szamlazzhu` singleton.
 - `src/config.rs`: `SzamlazzhuConfig`, a derived `Section` read from the environment; an application overrides fields in `with_config`.
-- `src/szamlazzhu.rs`: `Szamlazzhu`, the client handlers receive as `Inject<Szamlazzhu>`. It posts a request document as a multipart file through the framework's HTTP client.
+- `src/szamlazzhu.rs`: `Szamlazzhu`, the client handlers receive as `Inject<Szamlazzhu>`. It posts a request document as a multipart file through the framework's HTTP client, with the invoice's attachments and the application's own headers, and trusts the certificate file of the settings.
 - `src/session.rs`: the szamlazz.hu session id (`JSESSIONID`), kept in the cache under the SHA-256 hash of the API key.
+- `src/store.rs`: the files the client keeps on a storage disk: the PDFs of the documents, and the answers of the Számla Agent.
 - `src/response.rs`: `InvoiceResponse`, `InvoiceData`, `ReceiptResponse` and `TaxpayerResponse`, read from the Számla Agent's answer.
 - `src/invoice.rs`, `src/seller.rs`, `src/buyer.rs`, `src/item.rs`, `src/waybill.rs`: the invoice and its parts. Each type writes its own XML element in `write_xml`, next to its fields.
 - `src/reverse_invoice.rs`, `src/payment.rs`, `src/lookup.rs`: the reverse invoice, the payments of an invoice, and what identifies an invoice, a proforma invoice or a receipt in a query.
@@ -51,10 +58,11 @@ This repository is a Laravel Rust package: a library crate that integrates with 
 - `src/request.rs`: the request documents, each with the form field the Számla Agent reads it from.
 - `src/xml.rs`: the XML writer. `src/error.rs`: `Error`, with the SDK's Hungarian messages.
 - `tests/fixtures/requests/`: the request XML of the PHP package, one file per document; `tests/fixtures/validate.sh` checks them against the published XSDs.
-- `tests/common/mod.rs`: the host application, the fake answers of szamlazz.hu, and the fixture comparison.
+- `tests/common/mod.rs`: the host application, the fake answers of szamlazz.hu, and the fixture comparison. The application stores no PDF, so only the tests that fake a disk write files.
 - `tests/invoice_request.rs`, `tests/invoice_response.rs`, `tests/session.rs`: the client through `client::fake()`: what it sends, what it makes of the answer, and how it keeps the session.
 - `tests/reverse_invoice.rs`, `tests/invoice_payment.rs`, `tests/proforma_deletion.rs`, `tests/invoice_query.rs`: the other invoice requests, each with its fixtures and its answers.
 - `tests/receipt.rs`, `tests/taxpayer.rs`: the receipt requests and the taxpayer query, with their fixtures and their answers.
+- `tests/storage.rs`, `tests/attachments.rs`, `tests/custom_headers.rs`, `tests/certificate.rs`, `tests/logging.rs`: the stored files on a faked disk, the attached files, the application's headers, the certificate file, and what the client logs.
 - `tests/provider.rs`: a host application built with `for_testing`, exercising the provider through a routed request.
 
 ## Release

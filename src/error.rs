@@ -1,4 +1,6 @@
 use std::error::Error as StdError;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use laravel::http::client;
 
@@ -27,7 +29,24 @@ pub enum Error {
     #[error("Egy kérésben legfeljebb 5 jóváírás rögzíthető")]
     TooManyCreditNotes,
 
-    /// The request did not reach szamlazz.hu, or no answer arrived in time.
+    /// An invoice holds more attachments than szamlazz.hu takes.
+    #[error("Egy számlához legfeljebb 5 fájl csatolható")]
+    TooManyAttachments,
+
+    /// The file of the `certification_path` setting cannot be read, or it holds no
+    /// certificate.
+    #[error("A megadott certifikációs fájl nem használható ({}): {source}", .path.display())]
+    Certificate {
+        /// The path of the file.
+        path: PathBuf,
+        /// Why the file cannot be used.
+        #[source]
+        source: Arc<dyn StdError + Send + Sync>,
+    },
+
+    /// The request did not reach szamlazz.hu, or no answer arrived in time. A request that
+    /// cannot be sent as it is, such as one with an attachment that cannot be read, fails the
+    /// same way.
     #[error("Sikertelen kapcsolódás - {0}")]
     Connection(#[source] client::Error),
 

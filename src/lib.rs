@@ -16,6 +16,7 @@ mod response;
 mod reverse_invoice;
 mod seller;
 mod session;
+mod store;
 mod szamlazzhu;
 mod waybill;
 mod xml;
