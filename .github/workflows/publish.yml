@@ -51,7 +51,8 @@ jobs:
             exit 1
           fi
 
-          # crates.io takes a version once. The first release of the crate is published by hand,
+          # crates.io takes a version once, so a version that is already there is skipped: a rerun
+          # of this workflow must not fail on a finished upload. 0.1.0 was published by hand,
           # because crates.io lets a workflow publish only a crate that already exists.
           if curl --silent --fail --location "https://index.crates.io/ne/ti/netipar-szamlazzhu" \
             | jq --exit-status --arg version "$version" 'select(.vers == $version)' > /dev/null; then
