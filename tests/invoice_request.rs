@@ -362,6 +362,25 @@ async fn invoice_waybill_empty(app: Application) {
     assert_sent_as(&app, &invoice, "invoice_waybill_empty").await;
 }
 
+/// The PHP package formats the insured value with two decimals, a zero one included.
+#[laravel::test(app = common::create)]
+async fn a_zero_insured_value_keeps_its_two_decimals(app: Application) {
+    let http = common::fake_agent(common::created());
+
+    let invoice = Invoice::new().waybill(Waybill::mpl(MplWaybill::new().insured_value(0)));
+
+    common::generate_invoice(&app, &invoice)
+        .await
+        .expect("the invoice is created");
+
+    let xml = common::sent_xml(&http, FIELD);
+
+    assert!(
+        xml.contains("<erteknyilvanitas>0.00</erteknyilvanitas>"),
+        "{xml}"
+    );
+}
+
 #[laravel::test(app = common::create)]
 async fn a_zero_correction_to_pay_is_not_sent(app: Application) {
     let invoice = Invoice::new().correction_to_pay(0);
