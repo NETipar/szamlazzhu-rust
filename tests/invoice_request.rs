@@ -381,6 +381,28 @@ async fn a_zero_insured_value_keeps_its_two_decimals(app: Application) {
     );
 }
 
+/// The PHP package formats the insured value with `number_format()`, which rounds halves away
+/// from zero.
+#[laravel::test(app = common::create)]
+async fn half_a_cent_of_an_insured_value_rounds_away_from_zero(app: Application) {
+    let http = common::fake_agent(common::created());
+
+    let invoice = Invoice::new().waybill(Waybill::mpl(
+        MplWaybill::new().insured_value(decimal("100.125")),
+    ));
+
+    common::generate_invoice(&app, &invoice)
+        .await
+        .expect("the invoice is created");
+
+    let xml = common::sent_xml(&http, FIELD);
+
+    assert!(
+        xml.contains("<erteknyilvanitas>100.13</erteknyilvanitas>"),
+        "{xml}"
+    );
+}
+
 #[laravel::test(app = common::create)]
 async fn a_zero_correction_to_pay_is_not_sent(app: Application) {
     let invoice = Invoice::new().correction_to_pay(0);
