@@ -9,14 +9,14 @@ The guides are in English and in Hungarian: see [Documentation](#documentation).
 
 ## Installation
 
-Requires Rust 1.99+ and `laravel-rust` 0.2. Add the crate to your application's `Cargo.toml`:
+Requires Rust 1.99+ and `laravel-rust` 0.4. Add the crate to your application's `Cargo.toml`:
 
 ```toml
 [dependencies]
-netipar-szamlazzhu = "0.2"
+netipar-szamlazzhu = "0.4"
 ```
 
-An application on `laravel-rust` 0.1 requires `netipar-szamlazzhu = "0.1"` instead: the two minor versions of the framework don't mix in one application.
+An application on `laravel-rust` 0.2 requires `netipar-szamlazzhu = "0.2"` instead, and one on 0.1 requires `"0.1"`: two minor versions of the framework don't mix in one application. No version of the crate supports `laravel-rust` 0.3.
 
 Then register the service provider in your application's `src/app.rs`:
 

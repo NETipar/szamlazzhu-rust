@@ -90,6 +90,33 @@ async fn pay_invoice_without_credit_notes(app: Application) {
     common::assert_sent_as(&http, FIELD, "pay_invoice_without_credit_notes");
 }
 
+/// The PHP package formats the amount with `number_format()`, which rounds halves away from zero.
+#[laravel::test(app = common::create)]
+async fn half_a_cent_of_a_payment_rounds_away_from_zero(app: Application) {
+    let http = common::fake_agent(recorded());
+
+    let payment = InvoicePayment::new("E-TESZT-2026-001")
+        .credit_note(InvoiceCreditNote::new(
+            date(2026, 2, 10),
+            decimal("100.125"),
+        ))
+        .credit_note(InvoiceCreditNote::new(
+            date(2026, 2, 11),
+            decimal("-100.125"),
+        ));
+
+    app.resolve::<Szamlazzhu>()
+        .await
+        .pay_invoice(&payment)
+        .await
+        .expect("the payments are recorded");
+
+    let xml = common::sent_xml(&http, FIELD);
+
+    assert!(xml.contains("<osszeg>100.13</osszeg>"), "{xml}");
+    assert!(xml.contains("<osszeg>-100.13</osszeg>"), "{xml}");
+}
+
 #[laravel::test(app = xml_responses)]
 async fn a_payment_is_asked_and_answered_as_text_whatever_the_settings(app: Application) {
     let http = common::fake_agent(recorded());

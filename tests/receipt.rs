@@ -186,6 +186,24 @@ async fn receipt_minimal(app: Application) {
     common::assert_sent_as(&http, CREATE_FIELD, "receipt_minimal");
 }
 
+/// The PHP package formats the amount with `number_format()`, which rounds halves away from zero.
+#[laravel::test(app = common::create)]
+async fn half_a_cent_of_a_receipt_payment_rounds_away_from_zero(app: Application) {
+    let http = common::fake_agent(answer(RECEIPT_XML));
+
+    let receipt = minimal_receipt().credit_note(ReceiptCreditNote::new(decimal("100.125")));
+
+    app.resolve::<Szamlazzhu>()
+        .await
+        .generate_receipt(&receipt)
+        .await
+        .expect("the receipt is created");
+
+    let xml = common::sent_xml(&http, CREATE_FIELD);
+
+    assert!(xml.contains("<osszeg>100.13</osszeg>"), "{xml}");
+}
+
 #[laravel::test(app = without_pdf_downloads)]
 async fn receipt_without_pdf(app: Application) {
     let http = common::fake_agent(answer(RECEIPT_XML));
