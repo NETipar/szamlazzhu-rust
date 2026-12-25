@@ -53,7 +53,6 @@ pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
 | Error | When | Message |
 | --- | --- | --- |
 | `Connection` | The request did not reach szamlazz.hu, no answer arrived in time, or the request could not be sent as it is. It holds the HTTP client's error. | `Sikertelen kapcsolódás - …` |
-| `SessionStore` | The session id could not be read from or written to the cache. | `A munkamenet-azonosító tárolása sikertelen: …` |
 
 ### In the answer
 
@@ -63,7 +62,7 @@ pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<String> {
 | `TaxpayerQuery` | The taxpayer query was refused. Its code is a word. | `Agent hiba: [INVALID_REQUEST], …` |
 | `SystemDown` | szamlazz.hu is under maintenance. | `Az oldal jelenleg karbantartás alatt áll. Kérjük, látogass vissza pár perc múlva.` |
 | `EmptyResponse` | The answer has no body. | `A Számla Agent válaszában nincs tartalom!` |
-| `InvalidResponse` | The answer does not come from the Számla Agent. | `Érvénytelen válasz!` |
+| `InvalidResponse` | The answer does not come from the Számla Agent, such as the error page of a proxy. | `Érvénytelen válasz!` |
 | `ResponseXml` | The XML of the answer cannot be read. | `A válasz XML feldolgozása sikertelen: …` |
 
 The Számla Agent tells a refusal in the `szlahu_error` response headers, or in an XML body alone, as it does when a query fails. The client reads both into `Error::Agent`.
@@ -141,6 +140,10 @@ pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<Option<Str
 ```
 
 A receipt has a `call_id` for the same purpose: see [Avoiding a duplicate](receipts.md#avoiding-a-duplicate).
+
+### A session id that could not be kept
+
+A cache that fails never fails a request either: the client logs a warning, and szamlazz.hu starts a new session. The `Error::SessionStore` of earlier versions is deprecated, and the client no longer returns it. See [The session](connection.md#the-session).
 
 ### A file that could not be stored
 

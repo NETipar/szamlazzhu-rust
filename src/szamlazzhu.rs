@@ -377,13 +377,13 @@ impl Szamlazzhu {
             request = request.header(name, value);
         }
 
-        if let Some(cookie) = self.session.cookie().await? {
+        if let Some(cookie) = self.session.cookie().await {
             request = request.header("Cookie", cookie);
         }
 
         let response = request.await.map_err(Error::Connection)?;
 
-        self.session.remember(&response).await?;
+        self.session.remember(&response).await;
 
         Ok(response)
     }

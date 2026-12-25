@@ -50,7 +50,9 @@ pub enum Error {
     #[error("Sikertelen kapcsolódás - {0}")]
     Connection(#[source] client::Error),
 
-    /// The session id could not be read from or written to the cache.
+    /// The session id could not be read from or written to the cache. The client no longer returns
+    /// it: it logs a warning, and the request goes on.
+    #[deprecated(note = "the client no longer returns it: a failing cache is a logged warning")]
     #[error("A munkamenet-azonosító tárolása sikertelen: {0}")]
     SessionStore(#[source] Box<dyn StdError + Send + Sync>),
 
@@ -62,7 +64,8 @@ pub enum Error {
     #[error("A Számla Agent válaszában nincs tartalom!")]
     EmptyResponse,
 
-    /// The response does not come from the Számla Agent: it has none of its headers.
+    /// The response does not come from the Számla Agent: it has none of its headers, and its body
+    /// is not one of its documents.
     #[error("Érvénytelen válasz!")]
     InvalidResponse,
 
@@ -87,10 +90,4 @@ pub enum Error {
         /// The Számla Agent's error message.
         message: String,
     },
-}
-
-impl Error {
-    pub(crate) fn session_store(error: laravel::Error) -> Self {
-        Self::SessionStore(error.into())
-    }
 }

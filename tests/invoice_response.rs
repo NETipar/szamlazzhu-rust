@@ -255,3 +255,10 @@ async fn a_failed_notification_in_an_xml_body_does_not_fail_the_created_invoice(
     assert_eq!(invoice.invoice_number(), Some("E-TESZT-2026-001"));
     assert!(invoice.notification_failed());
 }
+
+#[laravel::test(app = xml_response)]
+async fn the_page_of_another_server_is_not_an_xml_response(app: Application) {
+    let _http = common::fake_agent(common::foreign_page());
+
+    common::assert_invalid_response(common::generate_invoice(&app, &Invoice::new()).await);
+}

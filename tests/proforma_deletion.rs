@@ -67,3 +67,36 @@ async fn a_deletion_refused_in_the_body_fails_with_the_agent_error(app: Applicat
 
     common::assert_refused_in_body(result);
 }
+
+/// Only an answer of the Számla Agent tells that the proforma invoice is gone.
+#[laravel::test(app = common::create)]
+async fn the_answer_of_another_server_is_not_a_deletion(app: Application) {
+    for answer in [
+        common::foreign_page(),
+        client::response()
+            .status(502)
+            .body("<html><body>Bad Gateway<hr>nginx</body></html>"),
+        client::response().status(502).body("Bad Gateway"),
+    ] {
+        let _http = common::fake_agent(answer);
+
+        let result = app
+            .resolve::<Szamlazzhu>()
+            .await
+            .delete_proforma(&ProformaLookup::number("D-TESZT-1"))
+            .await;
+
+        common::assert_invalid_response(result);
+    }
+}
+
+#[laravel::test(app = common::create)]
+async fn a_header_of_the_agent_is_enough_for_a_deletion(app: Application) {
+    let _http = common::fake_agent(client::response().header("szlahu_id", "100001").body("OK"));
+
+    app.resolve::<Szamlazzhu>()
+        .await
+        .delete_proforma(&ProformaLookup::number("D-TESZT-1"))
+        .await
+        .expect("the proforma invoice is deleted");
+}

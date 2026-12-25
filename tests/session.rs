@@ -6,6 +6,8 @@ use laravel::cache;
 use laravel::testing::prelude::*;
 use netipar_szamlazzhu::Invoice;
 
+use common::{Broken, created_with_session};
+
 /// The cache key of the session: the prefix and the SHA-256 hash of `common::API_KEY`.
 const SESSION_KEY: &str =
     "szamlazzhu_session_4c806362b613f7496abf284146efd31da90e4b16169fe001841ca17290f427c4";
@@ -16,12 +18,12 @@ fn without_session() -> Application {
         .create()
 }
 
-/// An answer that starts a session, as szamlazz.hu does on the first request.
-fn created_with_session() -> laravel::http::client::FakeResponse {
-    common::created().header(
-        "set-cookie",
-        "JSESSIONID=session-from-api; Path=/; Secure; HttpOnly",
-    )
+fn with_an_unreadable_session() -> Application {
+    common::with_broken_session_store(Broken::Reading)
+}
+
+fn with_an_unwritable_session() -> Application {
+    common::with_broken_session_store(Broken::Writing)
 }
 
 #[laravel::test(app = common::create)]
@@ -88,4 +90,29 @@ async fn the_null_driver_keeps_no_session(app: Application) -> laravel::Result<(
     assert!(!cache::has(SESSION_KEY).await?);
 
     Ok(())
+}
+
+/// The invoice exists at szamlazz.hu by then: an error would hide its number, and a second try
+/// would create a second invoice.
+#[laravel::test(app = with_an_unwritable_session)]
+async fn a_created_invoice_is_returned_when_its_session_cannot_be_kept(app: Application) {
+    let _http = common::fake_agent(created_with_session());
+
+    let invoice = common::generate_invoice(&app, &Invoice::new())
+        .await
+        .expect("the invoice is created");
+
+    assert_eq!(invoice.invoice_number(), Some("E-TESZT-2026-001"));
+}
+
+#[laravel::test(app = with_an_unreadable_session)]
+async fn a_session_that_cannot_be_read_does_not_stop_the_request(app: Application) {
+    let http = common::fake_agent(created_with_session());
+
+    let invoice = common::generate_invoice(&app, &Invoice::new())
+        .await
+        .expect("the invoice is created");
+
+    assert_eq!(invoice.invoice_number(), Some("E-TESZT-2026-001"));
+    assert_eq!(common::sent_request(&http).header("cookie"), None);
 }

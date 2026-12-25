@@ -16,7 +16,7 @@ A szamlazz.hu a kérésre munkamenet-sütivel válaszol, és az a kérés, amely
 - `SZAMLAZZHU_SESSION_CACHE_STORE`: a munkamenet-azonosítót őrző cache store. Nélküle az alapértelmezett store őrzi.
 - `session_cache_prefix`, `session_ttl`: a cache-kulcs előtagja és a munkamenet-azonosító élettartama; a [`with_config`-ban](konfiguracio.md#beállítások-felülírása-kódból) állíthatók.
 
-Ha a munkamenet-azonosítót nem lehet kiolvasni vagy beírni, a kérés `Error::SessionStore` hibával áll meg.
+Ha a munkamenet-azonosítót nem lehet kiolvasni vagy beírni, a kérés ettől nem bukik el: a kliens figyelmeztetést naplóz, a szamlazz.hu pedig új munkamenetet kezd. Mire a szamlazz.hu válaszol, a bizonylat már létezik, ezért a számát akkor is megkapod, ha a cache hibázik.
 
 ## Egyedi fejlécek
 
@@ -82,6 +82,7 @@ A kliens az alkalmazásod [naplójába](https://laravel.com/rust/docs/logging) �
 | `debug` | Minden kérést, az űrlapmezője nevével és a csatolmányai számával. |
 | `debug` | Azt, hogy eltette a munkamenet-azonosítót, és minden mentett fájlt az útvonalával. |
 | `warn` | Azt a számlát, amelyet a szamlazz.hu elkészített, de nem tudott e-mailben elküldeni a vevőnek, a számával. |
+| `warn` | Azt, hogy a munkamenet-azonosítót nem lehetett a cache-ből kiolvasni vagy oda beírni, az okával. |
 | `error` | Azt a fájlt, amelyet nem lehetett eltárolni, az útvonalával és az okával. |
 
 Az API-kulcs, a munkamenet-azonosító, a kérésdokumentumok és a válaszok soha nem kerülnek a naplóba.

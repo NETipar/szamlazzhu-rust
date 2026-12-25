@@ -4,7 +4,10 @@
 #![allow(dead_code, reason = "each test file uses its own part of the helpers")]
 
 use std::path::Path;
+use std::time::Duration;
 
+use laravel::cache::{MemoryStore, Store};
+use laravel::config::cache::StoreConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::client::{self, FakeResponse, HttpFake, Request};
 use laravel::testing::prelude::*;
@@ -30,6 +33,84 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+/// What a [`BrokenStore`] fails at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Broken {
+    Reading,
+    Writing,
+}
+
+/// A cache store that cannot be read, or cannot be written. The error of a failed write quotes the
+/// value, as a driver's error may.
+struct BrokenStore {
+    memory: MemoryStore,
+    broken: Broken,
+}
+
+impl Store for BrokenStore {
+    async fn get(&self, key: &str) -> laravel::Result<Option<String>> {
+        if self.broken == Broken::Reading {
+            return Err(laravel::Error::msg("the cache is unreachable"));
+        }
+
+        self.memory.get(key).await
+    }
+
+    async fn put(&self, key: &str, value: String, ttl: Duration) -> laravel::Result<()> {
+        if self.broken == Broken::Writing {
+            return Err(laravel::Error::msg(format!("cannot store {value}")));
+        }
+
+        self.memory.put(key, value, ttl).await
+    }
+
+    async fn add(&self, key: &str, value: String, ttl: Duration) -> laravel::Result<bool> {
+        self.memory.add(key, value, ttl).await
+    }
+
+    async fn increment(&self, key: &str, by: i64) -> laravel::Result<Option<i64>> {
+        self.memory.increment(key, by).await
+    }
+
+    async fn forget(&self, key: &str) -> laravel::Result<bool> {
+        self.memory.forget(key).await
+    }
+
+    async fn flush(&self) -> laravel::Result<()> {
+        self.memory.flush().await
+    }
+}
+
+/// The host application with the session in a cache store that fails.
+pub fn with_broken_session_store(broken: Broken) -> Application {
+    configure()
+        .with_env("SZAMLAZZHU_SESSION_CACHE_STORE", "broken")
+        .with_config(|config, _| {
+            config
+                .cache
+                .add_store("broken", StoreConfig::custom("broken"));
+        })
+        .with_services(move |services| {
+            services
+                .cache()
+                .extend("broken", move |_app, _definition| async move {
+                    Ok(BrokenStore {
+                        memory: MemoryStore::default(),
+                        broken,
+                    })
+                });
+        })
+        .create()
+}
+
+/// An answer that starts a session, as szamlazz.hu does on the first request.
+pub fn created_with_session() -> FakeResponse {
+    created().header(
+        "set-cookie",
+        "JSESSIONID=session-from-api; Path=/; Secure; HttpOnly",
+    )
 }
 
 /// The text answer to a created invoice: its details in the headers and its PDF as the body.
@@ -131,6 +212,25 @@ pub fn refused_in_body() -> FakeResponse {
   <hibauzenet><![CDATA[Hiányzó adat: számla xml (ismeretlen számlaszám).]]></hibauzenet>
 </xmlszamlavalasz>"#,
         )
+}
+
+/// The error page of a server between the application and szamlazz.hu, which is well-formed XML.
+pub fn foreign_page() -> FakeResponse {
+    client::response().status(502).body(
+        r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>Bad Gateway</p></body></html>"#,
+    )
+}
+
+/// Asserts that a request failed because its answer is not the Számla Agent's.
+#[track_caller]
+pub fn assert_invalid_response<T: std::fmt::Debug>(result: Result<T, netipar_szamlazzhu::Error>) {
+    let error = result.expect_err("the answer is refused");
+
+    assert!(
+        matches!(error, netipar_szamlazzhu::Error::InvalidResponse),
+        "{error:?}"
+    );
+    assert_eq!(error.to_string(), "Érvénytelen válasz!");
 }
 
 /// Asserts that a request failed with the error of [`refused_in_body`].

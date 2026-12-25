@@ -267,3 +267,29 @@ async fn the_number_of_a_queried_invoice_comes_from_its_data_without_the_header(
 
     assert_eq!(data.invoice_number(), Some("E-TESZT-2026-001"));
 }
+
+#[laravel::test(app = common::create)]
+async fn the_page_of_another_server_is_not_the_data_of_an_invoice(app: Application) {
+    let _http = common::fake_agent(common::foreign_page());
+
+    let result = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_data(&InvoiceLookup::number("E-TESZT-2026-001"), false)
+        .await;
+
+    common::assert_invalid_response(result);
+}
+
+#[laravel::test(app = xml_responses)]
+async fn the_page_of_another_server_is_not_the_pdf_of_an_invoice(app: Application) {
+    let _http = common::fake_agent(common::foreign_page());
+
+    let result = app
+        .resolve::<Szamlazzhu>()
+        .await
+        .invoice_pdf(&InvoiceLookup::number("E-TESZT-2026-001"))
+        .await;
+
+    common::assert_invalid_response(result);
+}
