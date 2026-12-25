@@ -76,6 +76,14 @@ impl Visit for Line {
     }
 }
 
+fn with_an_unreadable_session() -> Application {
+    common::with_broken_session_store(common::Broken::Reading)
+}
+
+fn with_an_unwritable_session() -> Application {
+    common::with_broken_session_store(common::Broken::Writing)
+}
+
 fn on_a_missing_disk() -> Application {
     common::configure()
         .with_env("SZAMLAZZHU_SAVE_PDF", "true")
@@ -86,10 +94,7 @@ fn on_a_missing_disk() -> Application {
 #[laravel::test(app = common::create)]
 async fn a_request_is_logged_without_the_api_key(app: Application) {
     let (log, _guard) = Recorder::start();
-    let _http = common::fake_agent(common::created().header(
-        "set-cookie",
-        "JSESSIONID=session-from-api; Path=/; Secure; HttpOnly",
-    ));
+    let _http = common::fake_agent(common::created_with_session());
 
     common::generate_invoice(&app, &Invoice::new())
         .await
@@ -143,4 +148,33 @@ async fn a_pdf_that_cannot_be_stored_is_an_error(app: Application) {
         error.contains("szamlazzhu/pdf/E-TESZT-2026-001.pdf"),
         "{error}"
     );
+}
+
+#[laravel::test(app = with_an_unreadable_session)]
+async fn a_session_that_cannot_be_read_is_a_warning(app: Application) {
+    let (log, _guard) = Recorder::start();
+    let _http = common::fake_agent(common::created());
+
+    common::generate_invoice(&app, &Invoice::new())
+        .await
+        .expect("the invoice is created");
+
+    let [warning] = log.lines(Level::WARN).try_into().expect("one warning");
+
+    assert!(warning.contains("the cache is unreachable"), "{warning}");
+}
+
+#[laravel::test(app = with_an_unwritable_session)]
+async fn a_session_that_cannot_be_kept_is_a_warning_without_the_session_id(app: Application) {
+    let (log, _guard) = Recorder::start();
+    let _http = common::fake_agent(common::created_with_session());
+
+    common::generate_invoice(&app, &Invoice::new())
+        .await
+        .expect("the invoice is created");
+
+    let [warning] = log.lines(Level::WARN).try_into().expect("one warning");
+
+    assert!(warning.contains("cannot store"), "{warning}");
+    assert!(!warning.contains("session-from-api"), "{warning}");
 }

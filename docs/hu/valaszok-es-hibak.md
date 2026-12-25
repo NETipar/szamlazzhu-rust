@@ -53,7 +53,6 @@ Az `Error` egyetlen enum. Az üzenetei magyarok, ahogy a szamlazz.hu SDK-jában.
 | Hiba | Mikor | Üzenet |
 | --- | --- | --- |
 | `Connection` | A kérés nem érte el a szamlazz.hu-t, a válasz nem érkezett meg időben, vagy a kérést így nem lehetett elküldeni. A HTTP-kliens hibáját tartalmazza. | `Sikertelen kapcsolódás - …` |
-| `SessionStore` | A munkamenet-azonosítót nem lehetett a cache-ből kiolvasni vagy oda beírni. | `A munkamenet-azonosító tárolása sikertelen: …` |
 
 ### A válaszban
 
@@ -63,7 +62,7 @@ Az `Error` egyetlen enum. Az üzenetei magyarok, ahogy a szamlazz.hu SDK-jában.
 | `TaxpayerQuery` | Az adózó lekérdezését elutasították. A kódja szó. | `Agent hiba: [INVALID_REQUEST], …` |
 | `SystemDown` | A szamlazz.hu karbantartás alatt áll. | `Az oldal jelenleg karbantartás alatt áll. Kérjük, látogass vissza pár perc múlva.` |
 | `EmptyResponse` | A válasznak nincs törzse. | `A Számla Agent válaszában nincs tartalom!` |
-| `InvalidResponse` | A válasz nem a Számla Agenttől származik. | `Érvénytelen válasz!` |
+| `InvalidResponse` | A válasz nem a Számla Agenttől származik, hanem például egy proxy hibaoldala. | `Érvénytelen válasz!` |
 | `ResponseXml` | A válasz XML-je nem olvasható. | `A válasz XML feldolgozása sikertelen: …` |
 
 A Számla Agent az elutasítást a `szlahu_error` válaszfejlécekben közli, vagy csak az XML-törzsben, ahogy a sikertelen lekérdezésnél teszi. A kliens mindkettőt `Error::Agent` hibába olvassa.
@@ -141,6 +140,10 @@ pub async fn store(szamlazzhu: Inject<Szamlazzhu>) -> laravel::Result<Option<Str
 ```
 
 A nyugtánál ugyanerre a `call_id` szolgál: lásd [Duplikáció elkerülése](nyugtak.md#duplikáció-elkerülése).
+
+### Munkamenet-azonosító, amelyet nem lehetett megőrizni
+
+A hibázó cache sem buktat el soha egy kérést: a kliens figyelmeztetést naplóz, a szamlazz.hu pedig új munkamenetet kezd. A korábbi verziók `Error::SessionStore` hibája elavult, a kliens már nem adja vissza. Lásd: [A munkamenet](kapcsolat.md#a-munkamenet).
 
 ### Fájl, amelyet nem lehetett eltárolni
 

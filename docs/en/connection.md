@@ -16,7 +16,7 @@ szamlazz.hu answers a request with a session cookie, and a request that sends th
 - `SZAMLAZZHU_SESSION_CACHE_STORE`: the cache store that keeps the session id. Without it, the default store does.
 - `session_cache_prefix`, `session_ttl`: the prefix of the cache key and the lifetime of the session id, set in [`with_config`](configuration.md#overriding-settings-in-code).
 
-A session id that cannot be read or written fails the request with `Error::SessionStore`.
+A session id that cannot be read or written never fails the request: the client logs a warning, and szamlazz.hu starts a new session. Once szamlazz.hu has answered, the document exists, so you get its number whatever happens to the cache.
 
 ## Custom headers
 
@@ -82,6 +82,7 @@ The client writes to your application's [log](https://laravel.com/rust/docs/logg
 | `debug` | Each request, with the name of its form field and the number of its attachments. |
 | `debug` | Each time the session id is kept, and each stored file with its path. |
 | `warn` | An invoice szamlazz.hu created but could not email to the buyer, with its number. |
+| `warn` | A session id that could not be read from the cache or written to it, with the reason. |
 | `error` | A file that could not be stored, with its path and the reason. |
 
 The API key, the session id, the request documents and the answers never reach the log.

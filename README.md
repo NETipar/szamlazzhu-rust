@@ -390,7 +390,7 @@ let app = Application::configure()
 
 ### Logging
 
-The client writes to your application's [log](https://laravel.com/rust/docs/logging) under the `netipar_szamlazzhu` target: each request and each stored file at `debug`, an invoice szamlazz.hu could not email to the buyer at `warn`, and a file that could not be stored at `error`. The API key, the session id and the documents never reach the log. To see the `debug` lines, raise the target's level:
+The client writes to your application's [log](https://laravel.com/rust/docs/logging) under the `netipar_szamlazzhu` target: each request and each stored file at `debug`, an invoice szamlazz.hu could not email to the buyer and a session id the cache could not read or keep at `warn`, and a file that could not be stored at `error`. The API key, the session id and the documents never reach the log. To see the `debug` lines, raise the target's level:
 
 ```ini
 LOG_LEVEL=info,netipar_szamlazzhu=debug

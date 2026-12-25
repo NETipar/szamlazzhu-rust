@@ -106,6 +106,8 @@ impl InvoiceResponse {
                 let mut document = XmlAnswer::read_unless_refused(response)?;
                 let pdf = document.pdf.take();
 
+                check_from_agent(response, &document)?;
+
                 (document, pdf)
             }
             ResponseType::Text => {
@@ -119,12 +121,7 @@ impl InvoiceResponse {
                     XmlAnswer::read(&response.text()).unwrap_or_default()
                 };
 
-                let from_agent = response
-                    .headers()
-                    .keys()
-                    .any(|name| name.as_str().contains("szlahu_"));
-
-                if !from_agent && document.refusal.is_none() {
+                if !has_agent_header(response) && document.refusal.is_none() {
                     return Err(Error::InvalidResponse);
                 }
 
@@ -219,6 +216,7 @@ impl InvoiceData {
 
         let document = XmlAnswer::read_unless_refused(response)?;
 
+        check_from_agent(response, &document)?;
         check_accepted(response, None, document.refusal.as_ref())?;
 
         Ok(Self {
@@ -496,6 +494,7 @@ pub(crate) fn check_done(response: &Response) -> Result<(), Error> {
 
     let document = XmlAnswer::read(&response.text()).unwrap_or_default();
 
+    check_from_agent(response, &document)?;
     check_accepted(response, None, document.refusal.as_ref())?;
 
     Ok(())
@@ -504,6 +503,9 @@ pub(crate) fn check_done(response: &Response) -> Result<(), Error> {
 /// What the XML body of an answer to an invoice request tells besides the headers.
 #[derive(Debug, Default)]
 struct XmlAnswer {
+    /// Whether the document is one the Számla Agent sends, and not, say, the XHTML error page of
+    /// a server in between.
+    from_agent: bool,
     /// The error of an `xmlszamlavalasz` document that says the request did not succeed.
     refusal: Option<Refusal>,
     /// The number of the invoice: of the one an `xmlszamlavalasz` document reports, or of the
@@ -525,6 +527,8 @@ impl XmlAnswer {
         let document = parse_xml(body)?;
         let root = document.root_element();
         let text = |name| child_text(root, name).map(str::trim);
+
+        let from_agent = child(root, "sikeres").is_some() || root.tag_name().name() == "szamla";
 
         let refusal = (text("sikeres") == Some("false")).then(|| Refusal {
             code: text("hibakod").and_then(|code| code.parse().ok()),
@@ -548,6 +552,7 @@ impl XmlAnswer {
             .transpose()?;
 
         Ok(Self {
+            from_agent,
             refusal,
             invoice_number,
             pdf,
@@ -575,6 +580,23 @@ fn check_answered(response: &Response) -> Result<(), Error> {
     }
 
     Ok(())
+}
+
+/// Checks that the answer is the Számla Agent's, by its headers or by its document: the page of
+/// another server is never a success.
+fn check_from_agent(response: &Response, document: &XmlAnswer) -> Result<(), Error> {
+    if has_agent_header(response) || document.from_agent {
+        Ok(())
+    } else {
+        Err(Error::InvalidResponse)
+    }
+}
+
+fn has_agent_header(response: &Response) -> bool {
+    response
+        .headers()
+        .keys()
+        .any(|name| name.as_str().starts_with("szlahu_"))
 }
 
 /// Checks that the Számla Agent reported no error: in the headers, where most requests carry

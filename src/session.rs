@@ -8,12 +8,13 @@ use laravel::http::client::Response;
 use laravel::time::ExactDuration;
 use sha2::{Digest, Sha256};
 
-use crate::error::Error;
 use crate::{SessionDriver, SzamlazzhuConfig};
 
 /// The cookie szamlazz.hu keeps its session in.
 const COOKIE: &str = "JSESSIONID";
 
+/// A cache that fails never fails a request: szamlazz.hu only starts a new session, and once it has
+/// answered, the document exists, so an error would hide its number.
 #[derive(Debug, Clone)]
 pub(crate) struct Session {
     driver: SessionDriver,
@@ -41,49 +42,58 @@ impl Session {
     }
 
     /// The `Cookie` header that continues the kept session, if there is one.
-    pub(crate) async fn cookie(&self) -> Result<Option<String>, Error> {
+    pub(crate) async fn cookie(&self) -> Option<String> {
         if self.driver == SessionDriver::Null {
-            return Ok(None);
+            return None;
         }
 
-        let id: Option<String> = match &self.cache_store {
-            Some(store) => {
-                cache::store(store)
-                    .map_err(Error::session_store)?
-                    .get(&self.key)
-                    .await
+        match self.read().await {
+            Ok(id) => id.map(|id| format!("{COOKIE}={id}")),
+            Err(error) => {
+                tracing::warn!(%error, "The szamlazz.hu session id could not be read from the cache");
+
+                None
             }
-            None => cache::get(&self.key).await,
         }
-        .map_err(Error::session_store)?;
-
-        Ok(id.map(|id| format!("{COOKIE}={id}")))
     }
 
     /// Keeps the session id the response sets, if it sets one.
-    pub(crate) async fn remember(&self, response: &Response) -> Result<(), Error> {
+    pub(crate) async fn remember(&self, response: &Response) {
         if self.driver == SessionDriver::Null {
-            return Ok(());
+            return;
         }
 
         let Some(id) = session_id(response) else {
-            return Ok(());
+            return;
         };
 
-        match &self.cache_store {
-            Some(store) => {
-                cache::store(store)
-                    .map_err(Error::session_store)?
-                    .put(&self.key, id, self.ttl)
-                    .await
+        match self.write(&id).await {
+            Ok(()) => tracing::debug!("Kept the szamlazz.hu session id"),
+            Err(error) => {
+                let mut error = error.to_string();
+
+                // A driver's error may quote the value it could not write.
+                if !id.is_empty() {
+                    error = error.replace(&id, "***");
+                }
+
+                tracing::warn!(%error, "The szamlazz.hu session id could not be kept in the cache");
             }
+        }
+    }
+
+    async fn read(&self) -> laravel::Result<Option<String>> {
+        match &self.cache_store {
+            Some(store) => cache::store(store)?.get(&self.key).await,
+            None => cache::get(&self.key).await,
+        }
+    }
+
+    async fn write(&self, id: &str) -> laravel::Result<()> {
+        match &self.cache_store {
+            Some(store) => cache::store(store)?.put(&self.key, id, self.ttl).await,
             None => cache::put(&self.key, id, self.ttl).await,
         }
-        .map_err(Error::session_store)?;
-
-        tracing::debug!("Kept the szamlazz.hu session id");
-
-        Ok(())
     }
 }
 
