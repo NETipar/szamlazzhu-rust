@@ -53,7 +53,7 @@ pub enum Error {
     /// The session id could not be read from or written to the cache. The client no longer returns
     /// it: it logs a warning, and the request goes on.
     #[deprecated(
-        since = "0.4.0",
+        since = "0.7.0",
         note = "the client no longer returns it: a failing cache is a logged warning"
     )]
     #[error("A munkamenet-azonosító tárolása sikertelen: {0}")]
